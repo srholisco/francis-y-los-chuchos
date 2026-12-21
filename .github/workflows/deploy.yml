@@ -21,6 +21,6 @@ jobs:
       - name: Subir a Neocities
         uses: bcomnes/deploy-to-neocities@v3
         with:
-          api_token: ${{ secrets.NEOCITIES_API_TOKEN }}
+          api_key: ${{ secrets.NEOCITIES_API_TOKEN || secrets.NEOCITIES_API_KEY }}
           dist_dir: dist
           cleanup: false
