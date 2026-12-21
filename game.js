@@ -1022,9 +1022,9 @@ function winLevel() {
   setTimeout(() => showScreen('result'), 500);
 }
 let introTok = 0;
-function typeIntro(txt) { // el texto previo a la misión se escribe letra a letra con la voz de quien habla
-  const tok = ++introTok, m = /^([A-ZÁÉÍÓÚÑa-záéíóúñ. ]{2,18}):/.exec(txt), who = m ? m[1].toUpperCase() : 'NARRADOR', el = $('intro-brief'); el.textContent = ''; let pos = 0;
-  const step = () => { if (tok !== introTok || state !== 'intro') { if (tok === introTok) el.textContent = txt; return; } pos++; el.textContent = txt.slice(0, pos); const ch = txt[pos - 1]; dlgVoice(who, ch, pos, txt); if (pos < txt.length) setTimeout(step, ',;:'.includes(ch) ? 150 : '.!?…'.includes(ch) ? 300 : 28); };
+function typeIntro(txt) { // el texto previo a la misión se ve completo; la voz de quien habla lo recorre con su cadencia
+  const tok = ++introTok, m = /^([A-ZÁÉÍÓÚÑa-záéíóúñ. ]{2,18}):/.exec(txt), who = m ? m[1].toUpperCase() : 'NARRADOR', el = $('intro-brief'); el.textContent = txt; let pos = 0; // texto completo de entrada; solo la voz sigue el ritmo
+  const step = () => { if (tok !== introTok || state !== 'intro') return; pos++; const ch = txt[pos - 1]; dlgVoice(who, ch, pos, txt); if (pos < txt.length) setTimeout(step, ',;:'.includes(ch) ? 150 : '.!?…'.includes(ch) ? 300 : 28); };
   setTimeout(step, 250);
 }
 function nextLevelId() { if (typeof lvlIdx === 'string') { const n = lvl.mod + ':' + (lvl.idx + 1); return MODLV[n] && modOn(lvl.mod) ? n : null; } return lvlIdx + 1 < LEVELS.length ? lvlIdx + 1 : null; }
