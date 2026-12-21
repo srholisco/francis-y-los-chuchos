@@ -365,7 +365,7 @@ function skinOpts(id) {
 const keys = {}; const mouse = { x: 0, y: 0, click: false };
 let state = 'menu', lvlIdx = 0, lvl = null, MW = 0, MH = 0, grid = null, layer = null, blood = null, bg = null;
 let floors = [], curFloor = 0, exitFloor = 0, doors = [], barrels = [], stairs = [], grenades = [], expl = [], bossBeaten = false, pendingScene = 0;
-let comboPts = 0, car = null, player, enemies, items, bullets, thrown, parts, pops, exitPos, flow, flowTile, cam, shake, clock, kills, total, score, combo, comboT, maxCombo, cleared, msgT, tAcc;
+let civs = [], comboPts = 0, car = null, player, enemies, items, bullets, thrown, parts, pops, exitPos, flow, flowTile, cam, shake, clock, kills, total, score, combo, comboT, maxCombo, cleared, msgT, tAcc;
 const dummyPlayer = () => ({ x: 0, y: 0, r: 7 });
 
 function isSolid(tx, ty) { if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return true; return grid[ty * MW + tx] > 0; }
@@ -411,7 +411,7 @@ function withStreet(rows0) {
 }
 function buildFloor(rows0, meta) {
   const Wd = Math.max(...rows0.map(r => r.length)); const rows = rows0.map(r => r.padEnd(Wd, '#'));
-  const f = { MW: Wd, MH: rows.length, grid: new Uint8Array(Wd * rows.length), enemies: [], items: [], bullets: [], thrown: [], grenades: [], exitPos: null, stairs: [], doors: [], barrels: [], spawns: [], start: null, out: new Uint8Array(Wd * rows.length), car: meta ? { tx: meta.car.tx, ty: meta.car.ty, open: 0, want: 0 } : null, walkRow: meta ? meta.walkRow : -1 };
+  const f = { MW: Wd, MH: rows.length, grid: new Uint8Array(Wd * rows.length), enemies: [], items: [], bullets: [], thrown: [], grenades: [], exitPos: null, stairs: [], doors: [], barrels: [], civs: [], zones: [], spawns: [], start: null, out: new Uint8Array(Wd * rows.length), car: meta ? { tx: meta.car.tx, ty: meta.car.ty, open: 0, want: 0 } : null, walkRow: meta ? meta.walkRow : -1 };
   rows.forEach((row, y) => [...row].forEach((c, x) => {
     const cx = x * TS + TS / 2, cy = y * TS + TS / 2, i = y * Wd + x;
     if (c === '#') f.grid[i] = 1; else if (c === 'c') f.grid[i] = 2;
@@ -420,6 +420,7 @@ function buildFloor(rows0, meta) {
     else if (c === 'd') { f.grid[i] = 3; f.doors.push({ tx: x, ty: y, x: cx, y: cy, open: false, horiz: row[x - 1] === '#' && row[x + 1] === '#' }); }
     else if (c === 'o') { f.grid[i] = 4; f.barrels.push({ tx: x, ty: y, x: cx, y: cy }); }
     else if (c === '^' || c === 'v') f.stairs.push({ x: cx, y: cy, dir: c === '^' ? 1 : -1, to: null });
+    else if (c === 'D' || c === 'Q' || c === 'J') f.civs.push(mkCiv(cx, cy, c, x, y));
     else if (c === 'y') f.spawns.push({ x: cx, y: cy });
     else if (c === 'P') { f.start = { x: cx, y: cy }; if (meta) { f.out[i] = 1; f.exitPos = { x: cx, y: cy }; } }
     else if (c === 'X') f.exitPos = { x: cx, y: cy };
@@ -432,7 +433,7 @@ function loadFloor(i) {
   if (floors[curFloor] && grid) { const o = floors[curFloor]; o.bullets = bullets; o.thrown = thrown; o.grenades = grenades; }
   curFloor = i; const f = floors[i];
   grid = f.grid; MW = f.MW; MH = f.MH; layer = f.layer; blood = f.blood; enemies = f.enemies; items = f.items; bullets = f.bullets; thrown = f.thrown; grenades = f.grenades;
-  car = f.car; exitPos = f.exitPos; doors = f.doors; barrels = f.barrels; stairs = f.stairs;
+  civs = f.civs; car = f.car; exitPos = f.exitPos; doors = f.doors; barrels = f.barrels; stairs = f.stairs;
   flow = new Int16Array(MW * MH); flowTile = -1; parts = []; pops = []; expl = [];
   $('hud-level').textContent = lvl.sub + ' · ' + lvl.name + (floors.length > 1 ? ' · PISO ' + (i + 1) + '/' + floors.length : '');
 }
@@ -449,6 +450,7 @@ function startLevel(i) {
     ups.forEach((u, k) => { const d = downs[k]; if (d) { u.to = { floor: fi + 1, x: d.x, y: d.y }; d.to = { floor: fi, x: u.x, y: u.y }; } });
   }
   musicRoot = lvl.pal.root || 0; musicOn = true;
+  floors.forEach((f, fi) => { f.zones = (lvl.zones || []).filter(z => z.floor === fi); });
   floors.forEach((f, fi) => { const L = buildLayers(f); f.layer = L.layer; f.blood = L.blood; });
   total = floors.reduce((n, f) => n + f.enemies.length, 0); kills = 0; score = 0; combo = 0; comboT = 0; maxCombo = 0; cleared = false; comboPts = 0; clock = 0; shake = 0; tAcc = 0;
   bossBeaten = false; pendingScene = 0;
@@ -457,6 +459,25 @@ function startLevel(i) {
   lastWeaponKey = '#'; setMsg('');
   showScreen('intro'); $('intro-sub').textContent = lvl.sub; $('intro-name').textContent = lvl.name; $('intro-brief').textContent = lvl.brief;
   state = 'intro';
+}
+/* civiles: perros de decoración (bailan, hacen fila, esperan); no se pueden matar ni cuentan para el nivel */
+const CIV_FUR = [['#d9c7a8', '#a8946f'], ['#8d5a3b', '#5e3a24'], ['#e6e6ea', '#b8b8c4'], ['#2a2a33', '#4a4a58'], ['#c98a3c', '#8f5f22'], ['#b86b8a', '#7d4560']];
+const CIV_PARTY = ['#ff2d95', '#19e3ff', '#ffe14d', '#9d4dff', '#9dff3a'];
+function mkCiv(x, y, c, tx, ty) {
+  const h = (tx * 7 + ty * 13) % 97, f = CIV_FUR[h % CIV_FUR.length];
+  return { x, y, hx: x, hy: y, kind: c, ph: h * .7, fur: f[0], fur2: f[1], band: c === 'D' ? CIV_PARTY[h % CIV_PARTY.length] : null, ang: c === 'Q' ? 0 : (h % 8) * .8, t: rand(0, 6), walk: 0 };
+}
+function updCiv(c, dt) {
+  c.t += dt;
+  const dx = c.x - player.x, dy = c.y - player.y, d = Math.hypot(dx, dy);
+  if (!player.dead && d < 13 && d > 0) { const nx = c.x + dx / d * 60 * dt, ny = c.y + dy / d * 60 * dt; if (!solidAt(nx, c.y)) c.x = nx; if (!solidAt(c.x, ny)) c.y = ny; }
+  else { const k = Math.min(1, 3 * dt); c.x += (c.hx - c.x) * k; c.y += (c.hy - c.y) * k; }
+}
+function drawCiv(g, c) {
+  const t = c.t; let o;
+  if (c.kind === 'D') o = { x: c.x + Math.sin(t * 6 + c.ph) * 1.3, y: c.y + Math.cos(t * 5 + c.ph) * 1.3, ang: c.ang + Math.sin(t * 3 + c.ph) * 1.3, walk: t * 10, scale: .95 + .06 * Math.abs(Math.sin(t * 6 + c.ph)) };
+  else o = { x: c.x, y: c.y + Math.sin(t * 2 + c.ph) * .4, ang: c.ang + (c.kind === 'J' ? Math.sin(t * .8 + c.ph) * .5 : 0), walk: 0, scale: .95 };
+  drawDog(g, Object.assign(o, { fur: c.fur, fur2: c.fur2, beard: '#efe6d4', bandana: c.band, browC: '#e4e4ea' }));
 }
 function mkEnemy(x, y, c) {
   const t = ETYPE[c];
@@ -478,6 +499,7 @@ function buildLayers(f) {
       g.fillStyle = (x + y) % 2 ? P.f1 : P.f2; g.fillRect(px, py, TS, TS);
       g.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 5; i++) g.fillRect(px + (rnd() * TS | 0), py + (rnd() * TS | 0), 2, 2);
       g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(px, py, TS, 1); g.fillRect(px, py, 1, TS);
+      for (const z of f.zones || []) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 && z.type === 'wc') { g.fillStyle = 'rgba(205,220,240,.2)'; g.fillRect(px, py, TS, TS); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(px, py, TS, 1); g.fillRect(px, py, 1, TS); }
     }
   }
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
@@ -770,6 +792,7 @@ function update(dt) {
   if (car) { const o = car.open; car.want = !player.dead && Math.hypot(player.x - ((car.tx + 2) * TS + TS / 2), player.y - (car.ty * TS + TS / 2)) < 34 ? 1 : 0; car.open = clamp(o + (car.want ? 1 : -1) * dt * 4, 0, 1); if ((o === 0) !== (car.open === 0) || (o === 1) !== (car.open === 1)) sfx('swing'); }
   { let nearS = false; for (const s of stairs) { const d = Math.hypot(player.x - s.x, player.y - s.y); if (d < 20) nearS = true; if (!player.stairLock && !player.dead && d < 11) { useStairs(s); break; } } if (!nearS) player.stairLock = false; }
   updFlow();
+  for (const c of civs) updCiv(c, dt);
   for (const e of enemies) updEnemy(e, dt);
   // separación entre enemigos
   for (let i = 0; i < enemies.length; i++) for (let j = i + 1; j < enemies.length; j++) { const a = enemies[i], b = enemies[j]; if (a.dead || b.dead) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d > 0 && d < 16) { const p = (16 - d) / 2; moveEnt(a, -dx / d * p, -dy / d * p); moveEnt(b, dx / d * p, dy / d * p); } }
@@ -841,6 +864,8 @@ function render() {
     g.save(); g.translate(Math.round(it.x), Math.round(it.y)); g.rotate(it.ang); g.translate(-W[it.k].len / 2, 0); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowOffsetX = 1; g.shadowOffsetY = 2; drawWeapon(g, it.k); g.restore();
     if (it === near) { g.strokeStyle = '#ffe14d'; g.lineWidth = 1; g.beginPath(); g.arc(it.x, it.y, 11 + Math.sin(performance.now() / 120) * 1.5, 0, 7); g.stroke(); }
   }
+  // civiles
+  for (const c of civs) drawCiv(g, c);
   // cadáveres y vivos
   for (const e of enemies) if (e.dead) drawEnemy(g, e);
   for (const e of enemies) if (!e.dead) drawEnemy(g, e);
@@ -860,6 +885,10 @@ function render() {
   if (state === 'play' || state === 'dead') { const cx = wx, cy = wy, s = 5 + Math.sin(performance.now() / 120); g.strokeStyle = '#ff2d95'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, s, 0, 7); g.moveTo(cx - s - 3, cy); g.lineTo(cx - s + 2, cy); g.moveTo(cx + s - 2, cy); g.lineTo(cx + s + 3, cy); g.moveTo(cx, cy - s - 3); g.lineTo(cx, cy - s + 2); g.moveTo(cx, cy + s - 2); g.lineTo(cx, cy + s + 3); g.stroke(); }
 }
 function drawFloorObjects(g) {
+  for (const z of floors[curFloor].zones || []) {
+    if (z.type === 'dance') { const now = performance.now() / 1000; for (let y = z.y0; y <= z.y1; y++) for (let x = z.x0; x <= z.x1; x++) { if (grid[y * MW + x] === 1) continue; const k = Math.floor(now * 2 + x + y * 2) % 4; g.fillStyle = CIV_PARTY[(x + y + k) % CIV_PARTY.length]; g.globalAlpha = .1 + .13 * (1 + Math.sin(now * 5 + x * .9 + y * 1.3)) / 2; g.fillRect(x * TS, y * TS, TS, TS); } g.globalAlpha = 1; }
+    else if (z.type === 'wc' && z.sign) { g.fillStyle = '#cfe0ff'; g.fillRect(z.sign[0] * TS + 4, z.sign[1] * TS + 5, 16, 11); g.fillStyle = '#14081c'; g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillText('WC', z.sign[0] * TS + 12, z.sign[1] * TS + 14); }
+  }
   for (const s of stairs) {
     const px = s.x - TS / 2, py = s.y - TS / 2; g.fillStyle = '#0d0a14'; g.fillRect(px, py, TS, TS);
     for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#2b2440' : '#3b3157'; g.fillRect(px + 2, py + 2 + i * 5, TS - 4, 4); }

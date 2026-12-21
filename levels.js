@@ -3,6 +3,7 @@
 //  #  pared          c  caja (bloquea balas y pasos)    .  piso      P  inicio de Francis
 //  X  (ignorado) la salida ahora es el auto: el motor agrega la calle, el auto y la puerta de entrada debajo del primer piso.
 //  ^ / v  escaleras (una ^ en el piso N se empareja con una v en el piso N+1, en orden). P marca (aprox.) dónde queda la puerta de entrada.
+//  Civiles (decoración, no se pueden matar ni cuentan): D baila · Q hace fila · J espera adentro
 //  Enemigos (pitbulls):  E bate · K cuchillo · G pistola · S escopeta · M subfusil · B JEFE
 //  Armas en el piso:     b bate · k cuchillo · i caño · p pistola · s escopeta · m subfusil
 const LEVELS = [
@@ -96,20 +97,21 @@ const LEVELS = [
     brief: 'Fideo: "El boliche es de ellos. Hay un guardia con ESCOPETA adentro. Peleá cuerpo a cuerpo o rodealo."',
     pal: { f1: '#2b1238', f2: '#361646', wall: '#14081c', accent: '#ffe14d', void: '#07030a', root: -2 },
     par: 160,
+    zones: [{ floor: 0, type: 'dance', x0: 21, y0: 1, x1: 38, y1: 6 }, { floor: 0, type: 'wc', x0: 29, y0: 9, x1: 31, y1: 11, sign: [28, 9] }],
     floors: [
       [
         '#########################################',
-        '#P....#............#...................##',
-        '#.....#............#.......G...........##',
-        '#.....#.....cc.....#...................##',
-        '#..b........cc..........cc.....cc......##',
-        '#.....#............#....cc.....cc..E...##',
-        '#.....#............#...................##',
+        '#P....#............#......D.........D..##',
+        '#.....#............#..D.D..G......D....##',
+        '#.....#.....cc.....#........D........D.##',
+        '#..b........cc..........cc...D.cc..D...##',
+        '#.....#............#..D.cc.D...cc..E...##',
+        '#.....#............#..........D..D.....##',
         '##..####..###..#####........S..........##',
         '#..........#...#......###########..######',
-        '#..........#...#......#.........#......##',
-        '#....G.....#.p.#......#....E....#...K...#',
-        '#..........#...#......#.........#......##',
+        '#..........#...#......#.E...#J..#......##',
+        '#....G.....#.p.#......#..QQQd..J#...K...#',
+        '#..........#...#......#.....#.J.#......##',
         '#..........#...#...............E.......##',
         '#####..#####...####..###########..#######',
         '#...................#...................#',
