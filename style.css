@@ -159,3 +159,4 @@ td:first-child{color:#19e3ff}
 .credits{max-width:560px;text-align:center;font-size:8px;line-height:1.9;color:#f4f0e6;display:flex;flex-direction:column;gap:6px;opacity:.9}
 .credits a{color:#19e3ff;text-decoration:underline;cursor:pointer}
 .credits a:hover{color:#ff2d95}
+.credits .al{color:#ffe14d}
