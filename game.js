@@ -1190,13 +1190,38 @@ function drawPortraits() {
 function showLine() {
   const [who, text] = dlg.lines[dlg.i]; $('dlg-name').textContent = who; dlg.txt = text; dlg.pos = 0; $('dlg-text').textContent = '';
   $('pf').classList.toggle('dim', who !== 'FRANCIS'); $('pp').classList.toggle('dim', who !== (lvl.scene ? lvl.scene.name : 'SR. PITBULL'));
-  clearInterval(dlg.timer); dlg.timer = setInterval(() => { dlg.pos++; $('dlg-text').textContent = dlg.txt.slice(0, dlg.pos); if (dlg.pos >= dlg.txt.length) clearInterval(dlg.timer); }, 28);
+  clearTimeout(dlg.timer); const D = dlg, line = dlg.i;
+  const step = () => { if (dlg !== D || D.i !== line) return; D.pos++; $('dlg-text').textContent = D.txt.slice(0, D.pos); const ch = D.txt[D.pos - 1]; dlgVoice(who, ch, D.pos, D.txt);
+    if (D.pos < D.txt.length) D.timer = setTimeout(step, ',;:'.includes(ch) ? 150 : '.!?…'.includes(ch) ? 300 : 28); };
+  D.timer = setTimeout(step, 28);
+}
+/* voces de los personajes en los diálogos: cada uno con su timbre; una sílaba cada 2 letras, tono según la letra y pausas en la puntuación */
+const VOICES = {
+  'FRANCIS': { type: 'square', f: 560, rng: 7, dur: .05, vol: .09, slide: .8, yip: true },
+  'SR. PITBULL': { type: 'sawtooth', f: 125, rng: 5, dur: .08, vol: .11, slide: .75 },
+  'CHOCO': { type: 'triangle', f: 330, rng: 6, dur: .06, vol: .15, slide: .9 },
+  'ROCKY': { type: 'square', f: 200, rng: 5, dur: .07, vol: .09, slide: .85 },
+  'ARCHIMAGO': { type: 'sine', f: 420, rng: 9, dur: .1, vol: .17, slide: 1.25, vib: true },
+  'TIBURÓN PITBULL': { type: 'sawtooth', f: 92, rng: 4, dur: .1, vol: .12, slide: .7, noise: true },
+  'DEMONIO JEFE': { type: 'sawtooth', f: 68, rng: 6, dur: .12, vol: .14, slide: .6, noise: true, sub: true },
+};
+function dlgVoice(who, ch, pos, txt) {
+  if (!AC || muted || !ch || !/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]/.test(ch) || pos % 2) return;
+  const v = VOICES[who] || { type: 'triangle', f: 260, rng: 5, dur: .06, vol: .12, slide: .9 }, t = AC.currentTime, c = ch.toLowerCase().charCodeAt(0);
+  const vowel = 'aeiouáéíóú'.includes(ch.toLowerCase()), st = (c * 7) % (v.rng + 1) + (vowel ? 2 : 0);
+  const q = txt.trimEnd().endsWith('?') && pos > txt.length - 8 ? 1.25 : 1, ex = txt.trimEnd().endsWith('!') ? 1.15 : 1;
+  const f = v.f * Math.pow(2, st / 12) * q, vol = v.vol * ex, dest = sfxGain;
+  tone(f, t, v.dur, v.type, vol, Math.max(30, f * v.slide), dest);
+  if (v.vib) tone(f * 1.5, t, v.dur, 'sine', vol * .4, f * 1.5 * v.slide, dest);
+  if (v.sub) tone(f / 2, t, v.dur * 1.2, 'square', vol * .6, f / 2 * v.slide, dest);
+  if (v.noise) noise(t, v.dur * .7, vol * .6, f * 3, dest);
+  if (v.yip && vowel) tone(f * 1.9, t + .02, v.dur * .6, 'square', vol * .35, f * 1.5, dest);
 }
 function startDialogue(lines, onEnd) { state = 'dialogue'; dlg = { lines, i: 0, onEnd, txt: '', pos: 0, timer: 0 }; showScreen('dialogue'); drawPortraits(); showLine(); }
 function advanceDialogue() {
   if (!dlg) return;
-  if (dlg.pos < dlg.txt.length) { clearInterval(dlg.timer); dlg.pos = dlg.txt.length; $('dlg-text').textContent = dlg.txt; return; }
-  dlg.i++; if (dlg.i >= dlg.lines.length) { clearInterval(dlg.timer); const f = dlg.onEnd; dlg = null; f(); } else showLine();
+  if (dlg.pos < dlg.txt.length) { clearTimeout(dlg.timer); dlg.pos = dlg.txt.length; $('dlg-text').textContent = dlg.txt; return; }
+  dlg.i++; if (dlg.i >= dlg.lines.length) { clearTimeout(dlg.timer); const f = dlg.onEnd; dlg = null; f(); } else showLine();
 }
 
 /* ---------- entrada ---------- */
