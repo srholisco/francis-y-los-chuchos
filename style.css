@@ -134,3 +134,24 @@ td:first-child{color:#19e3ff}
 #combo-pop.on.bank{font-size:26px;color:#9dff3a;text-shadow:2px 2px 0 #000;animation:cpBank 1.9s ease-out forwards}
 @keyframes cpUp{0%{opacity:0;transform:translateX(-50%) scale(.5) rotate(-6deg)}15%{opacity:1;transform:translateX(-50%) scale(1.25) rotate(2deg)}30%{transform:translateX(-50%) scale(1) rotate(-1deg)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1) translateY(-14px)}}
 @keyframes cpBank{0%{opacity:0;transform:translateX(-50%) translateY(10px)}12%{opacity:1;transform:translateX(-50%)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-10px)}}
+
+/* mods */
+#hud-mod{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;flex-direction:column;gap:5px;align-items:center;font-size:9px;max-width:60vw}
+#hud-mod .mh{display:flex;gap:10px;align-items:center;background:rgba(10,4,16,.72);border:2px solid var(--c);padding:5px 10px;box-shadow:3px 3px 0 #000;flex-wrap:wrap;justify-content:center}
+#hud-mod .mh b{color:var(--c);font-weight:normal}
+#hud-mod .mh em{font-style:normal;color:#ffe14d}
+#hud-mod .bar{width:90px;height:8px;border:2px solid #f4f0e6;background:#14081c;display:inline-block}
+#hud-mod .bar i{display:block;height:100%;background:var(--c)}
+#mods{justify-content:flex-start}#mods>:first-child{margin-top:auto}#mods>:last-child{margin-bottom:auto}
+#mod-list{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.mod-card{width:250px;padding:12px;gap:8px;text-align:left;align-items:stretch}
+.mod-card canvas{background:#2a2438;border:2px solid #000;width:100%;height:auto;image-rendering:pixelated;aspect-ratio:160/110}
+.mod-card button{font-size:10px;padding:10px 12px}
+.mod-ft{list-style:none;font-size:8px;line-height:1.7;color:#ddd;display:flex;flex-direction:column;gap:5px}
+.mod-ft li::before{content:'▸ ';color:#ff2d95}
+#mod-ctl{display:flex;flex-direction:column;gap:12px;max-width:760px;width:94vw}
+.mod-box{border:3px solid #19e3ff;background:rgba(20,8,28,.75);padding:10px 14px;box-shadow:4px 4px 0 #000}
+.mod-box h3{font-size:11px;font-weight:normal;margin-bottom:8px}
+.mod-row{display:flex;gap:10px;align-items:flex-start;font-size:8px;line-height:1.8;margin:5px 0}
+.mod-row .kk{flex:none;min-width:70px;text-align:center;border:2px solid var(--c);color:var(--c);padding:3px 5px}
+.mod-row .kk.dot{border:0}

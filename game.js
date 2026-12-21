@@ -36,13 +36,15 @@ const ACTIONS = [
   { id: 'pause', name: 'Pausa', short: 'PAUSA', color: '#f4f0e6', def: 'Escape' },
   { id: 'mute', name: 'Silenciar audio', short: 'MUTE', color: '#8a8a99', def: 'KeyM' },
 ];
+ACTIONS.push(...MOD_ACTIONS);
 const defaultKeys = () => { const k = {}; ACTIONS.forEach(a => k[a.id] = [a.def, null]); return k; };
-let save = { bones: 0, owned: ['clasica'], skin: 'clasica', unlocked: 1, best: {}, keys: defaultKeys(), settings: { music: 100, sfx: 100 } };
+let save = { bones: 0, owned: ['clasica'], skin: 'clasica', mods: [], unlocked: 1, best: {}, keys: defaultKeys(), settings: { music: 100, sfx: 100 } };
 try { const s = JSON.parse(localStorage.getItem('fyc_save')); if (s) save = Object.assign(save, s); } catch (e) {}
 { const k = defaultKeys(); ACTIONS.forEach(a => { const v = save.keys && save.keys[a.id]; if (Array.isArray(v)) k[a.id] = [v[0] || null, v[1] || null]; }); save.keys = k; save.settings = Object.assign({ music: 100, sfx: 100, genre: 'francis', bpm: 124, key: 0, mode: 'minor', dens: 1, seed: 1, userPresets: [], prog: -1, eq: [0, 0, 0, 0, 0] }, save.settings); if (!Array.isArray(save.settings.userPresets)) save.settings.userPresets = [];
 if (!save.settings.densV2) { save.settings.dens = save.settings.dens * 2 + 1; save.settings.densV2 = true; save.settings.userPresets.forEach(p => { if (p && p.v !== 2) { p.dens = (+p.dens || 0) * 2 + 1; p.v = 2; } }); }
 save.settings.dens = Math.max(0, Math.min(6, Math.round(+save.settings.dens) || 0));
 if (!Array.isArray(save.settings.eq) || save.settings.eq.length !== 5) save.settings.eq = [0, 0, 0, 0, 0]; save.settings.eq = save.settings.eq.map(v => Number.isFinite(+v) ? Math.max(-12, Math.min(12, Math.round(+v))) : 0); }
+if (!Array.isArray(save.mods)) save.mods = []; save.mods = save.mods.filter(m => MOD_ORDER.includes(m));
 const persist = () => { try { localStorage.setItem('fyc_save', JSON.stringify(save)); } catch (e) {} };
 
 /* ---------- armas ---------- */
@@ -59,6 +61,7 @@ const W = {
   grenade: { name: 'GRANADAS', grenade: true, ammo: 3, cd: .7, noise: 120, len: 7 },
   fangs:   { name: 'COLMILLOS', melee: true, range: 14, arc: 1.6, cd: .5, nodrop: true, len: 0 },
 };
+SKINS.push(...MODSKINS.map(s => ({ id: s.id, name: s.name, price: s.price, desc: s.desc, mod: s.mod })));
 const PICK = { b: 'bat', k: 'knife', i: 'pipe', p: 'pistol', s: 'shotgun', m: 'smg', r: 'rifle', h: 'machete', g: 'grenade' };
 const ETYPE = {
   E: { w: 'bat', hp: 1, spd: 78, fur: '#a2703d', fur2: '#6e4a2a' },
@@ -72,6 +75,7 @@ const ETYPE = {
   C: { w: 'fangs', hp: 1, spd: 128, small: true, wind: .16, reach: 16, fur: '#7e7a82', fur2: '#55525a' },
   Z: { w: 'smg', hp: 36, spd: 62, boss: true, sr: true, fur: '#2d2a35', fur2: '#1c1a22' },
 };
+Object.assign(W, MODW); Object.assign(PICK, MODPICK); Object.assign(ETYPE, MODETYPE);
 const STAGES = ['ESTADIO 1 — LOS PITBULLS', 'ESTADIO 2 — LOS DÓBERMAN'];
 
 /* ---------- audio ---------- */
@@ -118,6 +122,7 @@ function sfx(k) {
     else if (k === 'empty') tone(180, t, .04, 'square', .15);
     else if (k === 'die') { tone(300, t, .6, 'sawtooth', .4, 30); noise(t, .4, .6, 600); }
     else if (k === 'win') { [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * .1, .25, 'square', .2)); }
+    else modSfx(k, t);
   } catch (e) {}
 }
 function barkSfx(i) { // 4 ladridos de schnauzer: agudos, secos y cortitos
@@ -301,6 +306,7 @@ function buildLogo() {
 
 /* ---------- dibujo de perros y armas ---------- */
 function drawWeapon(g, k, t) { // mirando a +x, origen en la mano
+  k = (W[k] && W[k].look) || k; g.save(); const mok = modDrawWeapon(g, k); g.restore(); if (mok) return;
   g.save();
   if (k === 'bat') { g.strokeStyle = '#c98a44'; g.lineCap = 'round'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-2, 0); g.lineTo(11, 0); g.stroke(); g.lineWidth = 4; g.beginPath(); g.moveTo(11, 0); g.lineTo(19, 0); g.stroke(); }
   else if (k === 'knife') { g.fillStyle = '#2a2a2a'; g.fillRect(-1, -1.2, 5, 2.4); g.fillStyle = '#e6eef5'; g.beginPath(); g.moveTo(4, -2); g.lineTo(13, 0); g.lineTo(4, 1.5); g.fill(); }
@@ -326,7 +332,7 @@ function drawDog(g, o) {
   // cola
   g.strokeStyle = o.dead ? '#444' : o.fur; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-8, 0); g.lineTo(-12, Math.sin((o.walk || 0) * 1.5) * 2.5); g.stroke();
   // cuerpo
-  const body = o.dead ? '#3b3b42' : (o.hood ? '#8fd11a' : o.fur);
+  const body = o.dead ? '#3b3b42' : (o.hood ? '#8fd11a' : (o.body || o.fur));
   g.fillStyle = body; g.beginPath(); g.ellipse(-1, 0, 9.5, 7, 0, 0, 7); g.fill();
   if (o.hood) { // buzo verde: capucha y bolsillo
     g.fillStyle = '#6fa512'; g.beginPath(); g.ellipse(3.5, 0, 3.2, 7, 0, 0, 7); g.fill();
@@ -351,13 +357,16 @@ function drawDog(g, o) {
     if (o.boss) { g.fillStyle = '#000'; g.fillRect(8.5, -4, 3, 8); g.fillStyle = '#7ef'; g.fillRect(9.2, -3.4, 1, 2); }
     else { g.fillStyle = '#fff'; g.fillRect(9.6, -3.2, 1.4, 1.4); g.fillRect(9.6, 1.8, 1.4, 1.4); }
   }
+  if (o.deco && !o.dead) modDecoDraw(g, o);
   if (o.hurt && !o.dead) { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-1, 0, 9.5, 7, 0, 0, 7); g.fill(); g.beginPath(); g.arc(8, 0, 5.4, 0, 7); g.fill(); }
   g.restore();
 }
+function curSkin() { const s = SKINS.find(q => q.id === save.skin); return (!s || (s.mod && !modOn(s.mod))) ? 'clasica' : save.skin; }
 function skinOpts(id) {
   const base = { fur: '#1c1c26', fur2: '#3d3d4d', beard: '#dcd8cc', browC: '#e4e4ea' };
   if (id === 'collar') base.collar = true;
   if (id === 'buzo') base.hood = true;
+  const ms = MODSKINS.find(q => q.id === id); if (ms) Object.assign(base, ms.opts);
   return base;
 }
 
@@ -435,10 +444,11 @@ function loadFloor(i) {
   grid = f.grid; MW = f.MW; MH = f.MH; layer = f.layer; blood = f.blood; enemies = f.enemies; items = f.items; bullets = f.bullets; thrown = f.thrown; grenades = f.grenades;
   civs = f.civs; car = f.car; exitPos = f.exitPos; doors = f.doors; barrels = f.barrels; stairs = f.stairs;
   flow = new Int16Array(MW * MH); flowTile = -1; parts = []; pops = []; expl = [];
-  $('hud-level').textContent = lvl.sub + ' · ' + lvl.name + (floors.length > 1 ? ' · PISO ' + (i + 1) + '/' + floors.length : '');
+  $('hud-level').textContent = (lvl.mod ? '' : lvl.sub + ' · ') + lvl.name + (floors.length > 1 ? ' · PISO ' + (i + 1) + '/' + floors.length : '');
 }
+const getLevel = i => typeof i === 'string' ? MODLV[i] : LEVELS[i];
 function startLevel(i) {
-  lvlIdx = i; lvl = LEVELS[i];
+  lvlIdx = i; lvl = getLevel(i);
   player = { x: 0, y: 0, r: 7, ang: 0, weapon: null, cd: 0, swing: 0, swingDur: .15, swingAng: 0, swingHit: null, sweeping: false, stairLock: false, walk: 0, dead: false, flash: 0, vx: 0, vy: 0 };
   const maps = lvl.floors || [lvl.map];
   floors = []; curFloor = 0; grid = null;
@@ -455,7 +465,7 @@ function startLevel(i) {
   total = floors.reduce((n, f) => n + f.enemies.length, 0); kills = 0; score = 0; combo = 0; comboT = 0; maxCombo = 0; cleared = false; comboPts = 0; clock = 0; shake = 0; tAcc = 0;
   bossBeaten = false; pendingScene = 0;
   cam = { x: player.x - VW / 2, y: player.y - VH / 2 };
-  loadFloor(startFloor);
+  loadFloor(startFloor); modStart(startFloor);
   lastWeaponKey = '#'; setMsg('');
   showScreen('intro'); $('intro-sub').textContent = lvl.sub; $('intro-name').textContent = lvl.name; $('intro-brief').textContent = lvl.brief;
   state = 'intro';
@@ -564,22 +574,25 @@ function creditCombo(n, pts) { comboBanner('COMBO x' + n + ' ACREDITADO +' + pts
 function killEnemy(e, ang, how) {
   if (e.dead || e.beaten) return; e.dead = true; e.hp = 0; e.state = 'dead'; kills++;
   e.dvx = Math.cos(ang) * 90; e.dvy = Math.sin(ang) * 90; e.dang = ang;
+  if (e.t.revive && how !== 'exec' && how !== 'blast' && !e.revived) e.reviveT = 5;
+  modOnKill(e);
   splat(e.x, e.y, ang, how === 'exec' ? 22 : 14, true); shake = Math.max(shake, how === 'exec' ? 5 : 3); sfx(how === 'exec' ? 'kill' : 'hit');
   if (W[e.weapon] && !W[e.weapon].nodrop) items.push({ x: e.x + Math.cos(ang) * 6, y: e.y + Math.sin(ang) * 6, k: e.weapon, ammo: e.ammo, ang: rand(0, 6.28) });
   addScore(e.t.boss ? 1000 : 100, e.x, e.y, how === 'exec' ? 'REMATE' : '');
   if (e.t.boss) setMsg('¡EL REY CAYÓ!', 2);
-  if (!cleared && !lvl.boss && allEnemies().every(q => q.dead)) { cleared = true; setMsg('¡ZONA LIMPIA! VOLVÉ AL AUTO', 3.5); sfx('win'); }
+  checkCleared();
 }
+function checkCleared() { if (!cleared && !lvl.boss && allEnemies().every(q => q.dead && !(q.reviveT > 0))) { cleared = true; setMsg('¡ZONA LIMPIA! VOLVÉ AL AUTO', 3.5); sfx('win'); } }
 function damageEnemy(e, n, ang, how) {
   if (!targetable(e)) return;
   if (e.invuln > 0) { e.hurt = .05; spark(e.x, e.y); return; }
   e.hp -= n; e.hurt = .1; e.state = e.state === 'idle' ? 'hunt' : e.state; e.lost = 0;
   splat(e.x, e.y, ang, 5, false);
-  if (e.hp <= 0 && e.t.sr) beatBoss(e); else if (e.hp <= 0) killEnemy(e, ang, how); else { sfx('hit'); moveEnt(e, Math.cos(ang) * 3, Math.sin(ang) * 3); }
+  if (e.hp <= 0 && (e.t.sr || e.t.mb)) beatBoss(e); else if (e.hp <= 0) killEnemy(e, ang, how); else { sfx('hit'); moveEnt(e, Math.cos(ang) * 3, Math.sin(ang) * 3); }
 }
 function killPlayer(ang) {
-  if (player.dead || state !== 'play') return; player.dead = true; splat(player.x, player.y, ang, 24, true); shake = 8; sfx('die');
-  state = 'dead'; combo = 0; comboPts = 0; setTimeout(() => { if (state === 'dead') showScreen('dead'); }, 450);
+  if (player.dead || state !== 'play') return; if (modShield()) return; player.dead = true; splat(player.x, player.y, ang, 24, true); shake = 8; sfx('die');
+  state = 'dead'; combo = 0; comboPts = 0; modOnDeath(); setTimeout(() => { if (state === 'dead') showScreen('dead'); }, 450);
 }
 function noiseAt(x, y, radius) {
   for (const e of enemies) { if (e.dead || e.down > 0 || e.state === 'hunt') continue; const d = Math.hypot(e.x - x, e.y - y); const r = los(e.x, e.y, x, y) ? radius : radius * .55; if (d < r) { e.state = 'hunt'; e.react = rand(.3, .7); e.lost = 0; } }
@@ -587,7 +600,7 @@ function noiseAt(x, y, radius) {
 function fireBullet(x, y, ang, def, owner) {
   const a = ang + rand(-def.spread, def.spread), sp = def.speed * (owner === 'e' ? .85 : 1);
   const pierce = owner === 'p' && !!def.pierce;
-  bullets.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: def.life, owner, pierce, hits: pierce ? new Set() : null });
+  bullets.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: def.life, owner, pierce, hits: pierce ? new Set() : null, col: def.col, fire: !!def.fire, splash: def.splash || 0, stun: !!def.stun, ball: !!def.ball });
 }
 function playerAttack() {
   if (player.cd > 0 || player.dead) return;
@@ -596,7 +609,7 @@ function playerAttack() {
     if (player.weapon.ammo <= 0) { sfx('empty'); player.cd = .25; setMsg('SIN GRANADAS — ARROJALA', 1); return; }
     player.weapon.ammo--; player.cd = def.cd; sfx('throw');
     const wx = cam.x + mouse.x / SCALE, wy = cam.y + mouse.y / SCALE, v0 = clamp(Math.hypot(wx - player.x, wy - player.y) * 1.05, 90, 260);
-    grenades.push({ x: player.x + Math.cos(player.ang) * 9, y: player.y + Math.sin(player.ang) * 9, vx: Math.cos(player.ang) * v0, vy: Math.sin(player.ang) * v0, t: 1.5 });
+    grenades.push({ x: player.x + Math.cos(player.ang) * 9, y: player.y + Math.sin(player.ang) * 9, vx: Math.cos(player.ang) * v0, vy: Math.sin(player.ang) * v0, t: 1.5, R: def.R || 52, k: wk });
     return;
   }
   if (def.gun) {
@@ -604,7 +617,7 @@ function playerAttack() {
     player.weapon.ammo--; player.cd = def.cd; player.flash = .06;
     const mx = player.x + Math.cos(player.ang) * (def.len + 8), my = player.y + Math.sin(player.ang) * (def.len + 8);
     for (let i = 0; i < def.pellets; i++) fireBullet(mx, my, player.ang, def, 'p');
-    sfx(wk === 'rifle' ? 'shotgun' : wk); shake = Math.max(shake, def.kick || 1.6); noiseAt(player.x, player.y, def.noise);
+    sfx(def.sfx || (wk === 'rifle' ? 'shotgun' : wk)); shake = Math.max(shake, def.kick || 1.6); noiseAt(player.x, player.y, def.noise);
     moveEnt(player, -Math.cos(player.ang) * (def.kick ? 3 : 1), -Math.sin(player.ang) * (def.kick ? 3 : 1));
   } else {
     player.cd = def.cd; player.swing = def.sw || .16; player.swingDur = player.swing; player.swingAng = player.ang; player.swingHit = new Set(); player.sweeping = true;
@@ -638,6 +651,7 @@ function meleeSweep() {
     const dx = b.x - player.x, dy = b.y - player.y, d = Math.hypot(dx, dy); if (d > def.range + 10) continue;
     if (Math.abs(angDiff(Math.atan2(dy, dx), player.swingAng)) < Math.max(def.arc / 2, .6) + .3) { explodeBarrel(b); hit = true; }
   }
+  modMeleeCrush(wk, def);
   if (hit) shake = Math.max(shake, 3);
 }
 // ---------- explosiones, barriles, granadas, escaleras y puertas ----------
@@ -686,7 +700,7 @@ function srTick(e, dt) {
 function beatBoss(e) {
   e.hp = 1; e.beaten = true; e.down = 1e9; e.state = 'beaten'; bossBeaten = true; cleared = true;
   for (const f of floors) for (const o of f.enemies) if (o !== e && !o.dead) o.down = 1e9;
-  bullets.length = 0; grenades.length = 0; splat(e.x, e.y, rand(0, 6.28), 18, true); shake = 12; sfx('kill'); setMsg('¡SR. PITBULL CAYÓ!', 3); pendingScene = 1.6;
+  bullets.length = 0; grenades.length = 0; splat(e.x, e.y, rand(0, 6.28), 18, true); shake = 12; sfx('kill'); setMsg('¡' + (e.t.name || 'SR. PITBULL') + ' CAYÓ!', 3); pendingScene = 1.6;
 }
 function throwWeapon() {
   if (!player.weapon || player.dead) return; const w = player.weapon; player.weapon = null; sfx('throw');
@@ -731,6 +745,7 @@ function updEnemy(e, dt) {
   e.hurt = Math.max(0, e.hurt - dt);
   if (e.down > 0) { e.down -= dt; return; }
   if (e.t.sr && srTick(e, dt)) return;
+  if (e.t.mb && modBossTick(e, dt)) return;
   e.cd -= dt; e.react -= dt; e.vt -= dt;
   if (e.vt <= 0) { e.vt = .1; e.sees = canSee(e); }
   const spd = e.spd * (e.rage || 1), def = W[e.weapon], d = dist(e, player);
@@ -763,7 +778,7 @@ function updEnemy(e, dt) {
         else if (e.cd <= 0) {
           const mx = e.x + Math.cos(e.ang) * 14, my = e.y + Math.sin(e.ang) * 14; const pel = def.pellets;
           for (let i = 0; i < pel; i++) fireBullet(mx, my, e.ang, { ...def, spread: def.spread + .03 }, 'e');
-          sfx(e.weapon); e.flash = .06; e.cd = e.weapon === 'smg' ? .11 : e.weapon === 'shotgun' ? 1.5 : .7; noiseAt(e.x, e.y, 200);
+          sfx(def.sfx || e.weapon); e.flash = .06; e.cd = def.ecd || (e.weapon === 'smg' ? .11 : e.weapon === 'shotgun' ? 1.5 : .7); noiseAt(e.x, e.y, 200);
           if (e.weapon === 'smg') { e.burst++; if (e.burst >= 4) { e.burst = 0; e.burstCd = e.t.boss ? .6 : 1.0; e.strafe *= Math.random() < .5 ? -1 : 1; } }
         }
       }
@@ -791,7 +806,7 @@ function update(dt) {
   for (const d of doors) { if (d.open) continue; let near = !player.dead && Math.hypot(player.x - d.x, player.y - d.y) < 22; if (!near) for (const e of enemies) if (!e.dead && e.state === 'hunt' && e.down <= 0 && Math.hypot(e.x - d.x, e.y - d.y) < 22) { near = true; break; } if (near) openDoor(d); }
   if (car) { const o = car.open; car.want = !player.dead && Math.hypot(player.x - ((car.tx + 2) * TS + TS / 2), player.y - (car.ty * TS + TS / 2)) < 34 ? 1 : 0; car.open = clamp(o + (car.want ? 1 : -1) * dt * 4, 0, 1); if ((o === 0) !== (car.open === 0) || (o === 1) !== (car.open === 1)) sfx('swing'); }
   { let nearS = false; for (const s of stairs) { const d = Math.hypot(player.x - s.x, player.y - s.y); if (d < 20) nearS = true; if (!player.stairLock && !player.dead && d < 11) { useStairs(s); break; } } if (!nearS) player.stairLock = false; }
-  updFlow();
+  updFlow(); modUpdate(dt);
   for (const c of civs) updCiv(c, dt);
   for (const e of enemies) updEnemy(e, dt);
   // separación entre enemigos
@@ -799,8 +814,8 @@ function update(dt) {
   // balas
   for (const b of bullets) {
     b.px = b.x; b.py = b.y; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    if (solidAt(b.x, b.y)) { b.life = 0; hitTile(b.x, b.y, b.px, b.py); continue; }
-    if (b.owner === 'p') { for (const e of enemies) { if (!targetable(e) || (b.hits && b.hits.has(e))) continue; if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + 1) { const a = Math.atan2(b.vy, b.vx); if (b.pierce) b.hits.add(e); else b.life = 0; if (e.down > 0 && !e.t.boss) killEnemy(e, a, 'shot'); else damageEnemy(e, b.pierce ? 3 : 1, a, 'shot'); if (!b.pierce) break; } } }
+    if (solidAt(b.x, b.y)) { b.life = 0; hitTile(b.x, b.y, b.px, b.py); if (b.fire && b.splash && b.owner === 'p') fireBlast(b.px, b.py, b.splash, b.ball ? 12 : 5); continue; }
+    if (b.owner === 'p') { for (const e of enemies) { if (!targetable(e) || (b.hits && b.hits.has(e))) continue; if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + 1) { const a = Math.atan2(b.vy, b.vx); if (b.pierce) b.hits.add(e); else b.life = 0; if (b.stun) { if (e.t.boss) damageEnemy(e, 1, a, 'shot'); else { e.down = Math.max(e.down, 2.2); e.state = 'hunt'; e.hurt = .1; pops.push({ x: e.x, y: e.y - 10, t: .8, txt: '¡NOQUEADO!', c: '#19e3ff' }); } } else if (e.down > 0 && !e.t.boss) killEnemy(e, a, 'shot'); else damageEnemy(e, b.pierce ? 3 : 1, a, 'shot'); if (b.fire && b.splash) fireBlast(b.x, b.y, b.splash, b.ball ? 12 : 5); if (!b.pierce) break; } } }
     else if (!player.dead && Math.hypot(player.x - b.x, player.y - b.y) < player.r) { b.life = 0; killPlayer(Math.atan2(b.vy, b.vx)); }
   }
   bullets = bullets.filter(b => b.life > 0);
@@ -819,11 +834,11 @@ function update(dt) {
   for (const gr of grenades) {
     gr.t -= dt; const k = Math.pow(.35, dt); gr.vx *= k; gr.vy *= k; const nx = gr.x + gr.vx * dt, ny = gr.y + gr.vy * dt;
     if (solidAt(nx, gr.y)) gr.vx *= -.5; else gr.x = nx; if (solidAt(gr.x, ny)) gr.vy *= -.5; else gr.y = ny;
-    if (gr.t <= 0) { gr.done = true; explode(gr.x, gr.y, 52); }
+    if (gr.t <= 0) { gr.done = true; explode(gr.x, gr.y, gr.R || 52); }
   }
   grenades = grenades.filter(q => !q.done);
   for (const x of expl) x.t -= dt; expl = expl.filter(x => x.t > 0);
-  if (pendingScene > 0) { pendingScene -= dt; if (pendingScene <= 0) startDialogue(SR_SCENE, afterBoss); }
+  if (pendingScene > 0) { pendingScene -= dt; if (pendingScene <= 0) startDialogue(lvl.scene ? lvl.scene.lines : SR_SCENE, afterBoss); }
   for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; }
   parts = parts.filter(p => p.t > 0);
   for (const p of pops) { p.t -= dt; p.y -= 14 * dt; } pops = pops.filter(p => p.t > 0);
@@ -869,13 +884,14 @@ function render() {
   // cadáveres y vivos
   for (const e of enemies) if (e.dead) drawEnemy(g, e);
   for (const e of enemies) if (!e.dead) drawEnemy(g, e);
+  modDrawFishes(g);
   for (const t of thrown) { g.save(); g.translate(Math.round(t.x), Math.round(t.y)); g.rotate(t.rot); g.translate(-W[t.k].len / 2, 0); drawWeapon(g, t.k); g.restore(); }
   // jugador
-  drawPlayer(g);
+  drawPlayer(g); modDrawFront(g);
   if (car) drawCar(g, car, 1);
   // balas
-  for (const b of bullets) { g.strokeStyle = b.owner === 'p' ? '#ffe14d' : '#ff6a6a'; g.lineWidth = 2; g.beginPath(); g.moveTo(b.px - b.vx * .012, b.py - b.vy * .012); g.lineTo(b.x, b.y); g.stroke(); }
-  for (const q of grenades) { g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(q.x + 1, q.y + 2, 4, 3, 0, 0, 7); g.fill(); g.fillStyle = q.t < .6 && Math.floor(q.t * 14) % 2 ? '#ff3b3b' : '#3f6b2a'; g.beginPath(); g.arc(q.x, q.y, 3.6, 0, 7); g.fill(); g.fillStyle = '#bbb'; g.fillRect(q.x - 1, q.y - 6, 2, 3); }
+  for (const b of bullets) { if (b.col) { g.fillStyle = b.col; g.beginPath(); g.arc(b.x, b.y, b.ball ? 4 : 3.2, 0, 7); g.fill(); if (b.fire && !b.ball) { g.fillStyle = '#ffe14d'; g.beginPath(); g.arc(b.x, b.y, 1.4, 0, 7); g.fill(); } continue; } g.strokeStyle = b.owner === 'p' ? '#ffe14d' : '#ff6a6a'; g.lineWidth = 2; g.beginPath(); g.moveTo(b.px - b.vx * .012, b.py - b.vy * .012); g.lineTo(b.x, b.y); g.stroke(); }
+  for (const q of grenades) { g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(q.x + 1, q.y + 2, 4, 3, 0, 0, 7); g.fill(); g.fillStyle = q.t < .6 && Math.floor(q.t * 14) % 2 ? '#ff3b3b' : (q.k === 'puffer' ? '#e8c23a' : '#3f6b2a'); g.beginPath(); g.arc(q.x, q.y, 3.6, 0, 7); g.fill(); g.fillStyle = '#bbb'; g.fillRect(q.x - 1, q.y - 6, 2, 3); }
   for (const x of expl) { const k = 1 - x.t / .4; g.fillStyle = `rgba(255,${180 - k * 120 | 0},60,${.85 * (1 - k)})`; g.beginPath(); g.arc(x.x, x.y, x.R * (.4 + k * .8), 0, 7); g.fill(); g.fillStyle = `rgba(255,255,220,${.9 * (1 - k)})`; g.beginPath(); g.arc(x.x, x.y, x.R * .5 * (1 - k), 0, 7); g.fill(); }
   for (const p of parts) { g.fillStyle = p.c; g.fillRect(p.x, p.y, 2, 2); }
   // textos flotantes
@@ -936,8 +952,10 @@ function drawCar(g, c, pass) {
   g.restore();
 }
 function drawEnemy(g, e) {
+  if (e.dead && e.t.revive) { modDrawBones(g, e); return; }
   const dob = lvl.breed === 'doberman';
   const o = { x: e.x, y: e.y, ang: e.dead ? (e.dang || e.ang) + 3.14 : e.ang, fur: dob ? '#17171c' : e.t.fur, fur2: dob ? '#b5651d' : e.t.fur2, beard: dob ? '#b5762f' : '#e9dfcf', walk: e.walk, dead: e.dead, boss: e.t.boss, scale: e.t.sr ? 1.5 : e.t.boss ? 1.35 : e.t.small ? .85 : 1, bandana: dob ? '#3a6bff' : '#e8472b', hurt: e.hurt > 0, browC: dob ? '#e09a3c' : '#2a1a10' };
+  if (e.t.mod) Object.assign(o, { fur: e.t.fur, fur2: e.t.fur2, beard: e.t.beard, bandana: e.t.bandana, browC: '#cfcfd6', deco: e.t.deco, body: e.t.body });
   if (e.down > 0 && !e.dead) { o.walk = 0; o.dead = false; }
   drawDog(g, o);
   if (e.dead) return;
@@ -949,18 +967,18 @@ function drawEnemy(g, e) {
   if (e.flash > 0) { g.fillStyle = '#fff6b0'; g.beginPath(); g.arc(def.len + 3, 0, 4, 0, 7); g.fill(); }
   g.restore();
   if (e.weapon === 'rifle' && e.sees && e.aim > .15) { let d = 8; while (d < 330 && !solidAt(e.x + Math.cos(e.ang) * d, e.y + Math.sin(e.ang) * d)) d += 6; g.strokeStyle = `rgba(255,40,40,${.25 + Math.min(1, e.aim) * .6})`; g.lineWidth = 1; g.beginPath(); g.moveTo(e.x + Math.cos(e.ang) * 14, e.y + Math.sin(e.ang) * 14); g.lineTo(e.x + Math.cos(e.ang) * d, e.y + Math.sin(e.ang) * d); g.stroke(); }
-  if (e.atk > 0) { g.fillStyle = '#ff3b3b'; g.fillRect(e.x - 1, e.y - 18, 2, 6); g.fillRect(e.x - 1, e.y - 11, 2, 2); }
+  if (e.atk > 0 || e.warn > 0) { g.fillStyle = '#ff3b3b'; g.fillRect(e.x - 1, e.y - 18, 2, 6); g.fillRect(e.x - 1, e.y - 11, 2, 2); }
   if (e.t.boss) { const w = 30; g.fillStyle = '#000'; g.fillRect(e.x - w / 2 - 1, e.y - 24, w + 2, 5); g.fillStyle = '#ff3b3b'; g.fillRect(e.x - w / 2, e.y - 23, w * e.hp / e.t.hp, 3); }
 }
 function drawPlayer(g) {
-  const p = player, o = Object.assign(skinOpts(save.skin), { x: p.x, y: p.y, ang: p.ang, walk: p.walk, dead: p.dead, scale: .95 });
+  const p = player, o = Object.assign(skinOpts(curSkin()), { x: p.x, y: p.y, ang: p.ang, walk: p.walk, dead: p.dead, scale: .95 });
   drawDog(g, o); if (p.dead) return;
   const wk = p.weapon ? p.weapon.k : 'fists', def = W[wk];
   g.save(); g.translate(Math.round(p.x), Math.round(p.y)); g.rotate(p.ang);
   if (def.melee) {
     const prog = p.swing > 0 ? 1 - p.swing / p.swingDur : -1;
     if (prog >= 0) g.rotate(angDiff(p.swingAng, p.ang));
-    if (wk === 'fists') { const ext = prog >= 0 ? Math.sin(prog * Math.PI) * 10 : 0; g.fillStyle = skinOpts(save.skin).hood ? '#8fd11a' : '#2a2a36'; g.beginPath(); g.arc(9 + ext, 6, 3, 0, 7); g.fill(); g.beginPath(); g.arc(9 + (prog >= 0 ? 0 : 0), -6, 3, 0, 7); g.fill(); }
+    if (wk === 'fists') { const ext = prog >= 0 ? Math.sin(prog * Math.PI) * 10 : 0; g.fillStyle = skinOpts(curSkin()).hood ? '#8fd11a' : '#2a2a36'; g.beginPath(); g.arc(9 + ext, 6, 3, 0, 7); g.fill(); g.beginPath(); g.arc(9 + (prog >= 0 ? 0 : 0), -6, 3, 0, 7); g.fill(); }
     else { const a = prog >= 0 ? -def.arc / 2 + prog * def.arc : -.5; g.translate(6, 3); g.rotate(a); drawWeapon(g, wk); if (prog >= 0) { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(-6, -3, def.range - 4, -.6, .1); g.stroke(); } }
   } else { g.translate(7, 5); drawWeapon(g, wk); if (p.flash > 0) { g.fillStyle = '#fff6b0'; g.beginPath(); g.arc(def.len + 3, 0, 5, 0, 7); g.fill(); g.fillStyle = '#ffe14d'; g.beginPath(); g.arc(def.len + 3, 0, 2.5, 0, 7); g.fill(); } }
   g.restore();
@@ -971,7 +989,7 @@ let lastWeaponKey = '#', lastAmmo = -9;
 function drawIcon(k) {
   const c = $('wicon'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false;
   g.save(); g.translate(c.width / 2, c.height / 2);
-  if (k === 'fists') { g.fillStyle = skinOpts(save.skin).hood ? '#8fd11a' : '#2a2a36'; g.strokeStyle = '#f4f0e6'; g.lineWidth = 2; g.beginPath(); g.arc(0, 4, 14, 0, 7); g.fill(); g.stroke(); for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(i * 8, -12, 4.5, 0, 7); g.fill(); g.stroke(); } }
+  if (k === 'fists') { g.fillStyle = skinOpts(curSkin()).hood ? '#8fd11a' : '#2a2a36'; g.strokeStyle = '#f4f0e6'; g.lineWidth = 2; g.beginPath(); g.arc(0, 4, 14, 0, 7); g.fill(); g.stroke(); for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(i * 8, -12, 4.5, 0, 7); g.fill(); g.stroke(); } }
   else { const s = Math.min(3.2, 80 / (W[k].len + 8)); g.scale(s, s); g.translate(-W[k].len / 2, 0); drawWeapon(g, k); }
   g.restore();
 }
@@ -982,7 +1000,7 @@ function updateHUD() {
   if (a !== lastAmmo) { lastAmmo = a; const el = $('wammo'); el.textContent = def.ammo ? a + ' / ' + def.ammo : '∞'; el.classList.toggle('empty', !!def.ammo && a === 0); }
   $('hud-score').textContent = score;
   $('hud-combo').textContent = combo > 1 ? 'COMBO x' + combo : '';
-  const left = allEnemies().filter(e => !e.dead && !e.beaten).length; $('hud-enemies').textContent = cleared ? '¡LIMPIO!' : (lvl.breed === 'doberman' ? 'DÓBERMAN: ' : 'PITBULLS: ') + left;
+  const left = allEnemies().filter(e => (!e.dead && !e.beaten) || e.reviveT > 0).length; $('hud-enemies').textContent = cleared ? '¡LIMPIO!' : (lvl.mod ? 'ENEMIGOS: ' : lvl.breed === 'doberman' ? 'DÓBERMAN: ' : 'PITBULLS: ') + left; modHud();
   const it = nearestItem(); $('hud-hint').textContent = it && state === 'play' ? bindLabel('pickup') + ': ' + (player.weapon ? 'CAMBIAR POR ' : 'RECOGER ') + W[it.k].name : (player.weapon ? bindLabel('throw') + ': ARROJAR' : '');
 }
 
@@ -990,19 +1008,20 @@ function updateHUD() {
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id));
   $('hud').classList.toggle('hidden', !['intro', 'pause', 'dead'].includes(id));
-  if (id === 'levels') renderLevels(); if (id === 'skins') renderSkins(); if (id === 'controls') renderControls(); if (id === 'settings') renderSettings();
+  if (id === 'levels') renderLevels(); if (id === 'skins') renderSkins(); if (id === 'controls') renderControls(); if (id === 'settings') renderSettings(); if (id === 'mods') renderMods();
 }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); $('hud').classList.remove('hidden'); }
 function winLevel() {
   state = 'win'; sfx('win'); const time = clock, bonus = Math.max(0, Math.round((lvl.par - time) * 10)); const fin = score + bonus;
   const ratio = fin / (total * 100); const rank = ratio >= 2.4 ? 'S' : ratio >= 1.8 ? 'A' : ratio >= 1.3 ? 'B' : 'C';
-  const bones = Math.floor(fin / 10) + 20; save.bones += bones; save.unlocked = Math.max(save.unlocked, lvlIdx + 2);
+  const bones = Math.floor(fin / 10) + 20; save.bones += bones; if (typeof lvlIdx === 'number') save.unlocked = Math.max(save.unlocked, lvlIdx + 2);
   const prev = save.best[lvlIdx]; if (!prev || fin > prev.score) save.best[lvlIdx] = { score: fin, rank }; persist();
   $('rank').textContent = rank; $('result').querySelector('h2').textContent = lvl.endTitle || 'NIVEL COMPLETO';
-  $('res-table').innerHTML = `<tr><td>${lvl.breed === 'doberman' ? 'Dóberman' : 'Pitbulls'}</td><td>${kills}/${total}</td></tr><tr><td>Tiempo</td><td>${time.toFixed(1)} s (par ${lvl.par})</td></tr><tr><td>Mejor combo</td><td>x${maxCombo}</td></tr><tr><td>Puntos</td><td>${score} + ${bonus} de tiempo</td></tr><tr><td>Huesos 🦴</td><td>+${bones}</td></tr>`;
-  $('b-next').style.display = lvlIdx + 1 < LEVELS.length ? '' : 'none'; setMsg('');
+  $('res-table').innerHTML = `<tr><td>${lvl.mod ? 'Enemigos' : lvl.breed === 'doberman' ? 'Dóberman' : 'Pitbulls'}</td><td>${kills}/${total}</td></tr><tr><td>Tiempo</td><td>${time.toFixed(1)} s (par ${lvl.par})</td></tr><tr><td>Mejor combo</td><td>x${maxCombo}</td></tr><tr><td>Puntos</td><td>${score} + ${bonus} de tiempo</td></tr><tr><td>Huesos 🦴</td><td>+${bones}</td></tr>`;
+  $('b-next').style.display = nextLevelId() != null ? '' : 'none'; setMsg('');
   setTimeout(() => showScreen('result'), 500);
 }
+function nextLevelId() { if (typeof lvlIdx === 'string') { const n = lvl.mod + ':' + (lvl.idx + 1); return MODLV[n] && modOn(lvl.mod) ? n : null; } return lvlIdx + 1 < LEVELS.length ? lvlIdx + 1 : null; }
 function renderLevels() {
   const el = $('level-list'); el.innerHTML = '';
   STAGES.forEach((title, st) => {
@@ -1016,10 +1035,19 @@ function renderLevels() {
       if (!locked) d.onclick = () => { initAudio(); startLevel(i); }; row.appendChild(d);
     });
   });
+  modsEquipped().forEach(m => {
+    const h = document.createElement('div'); h.className = 'stage-title'; h.style.color = MODS[m].color; h.textContent = 'MOD — ' + MODS[m].name; el.appendChild(h);
+    const row = document.createElement('div'); row.className = 'stage-row'; el.appendChild(row);
+    modLevelsOf(m).forEach((L, k) => {
+      const d = document.createElement('div'); d.className = 'card'; d.style.borderColor = MODS[m].color; const b = save.best[L.id];
+      d.innerHTML = `<div class="n" style="color:${MODS[m].color}">${k + 1}</div><div>${L.name}</div><div class="tiny">${L.floors.length} pisos</div><div class="r">${b ? 'RANGO ' + b.rank : '—'}</div>`;
+      d.onclick = () => { initAudio(); startLevel(L.id); }; row.appendChild(d);
+    });
+  });
 }
 function renderSkins() {
   $('bones').textContent = save.bones; const el = $('skin-list'); el.innerHTML = '';
-  SKINS.forEach(s => {
+  SKINS.filter(s => !s.mod || modOn(s.mod)).forEach(s => {
     const d = document.createElement('div'); d.className = 'card skin-card'; const cv = document.createElement('canvas'); cv.width = 80; cv.height = 55; d.appendChild(cv);
     const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#2a2438'; g.fillRect(0, 0, 80, 55); g.fillStyle = '#322a45'; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) g.fillRect(i * 20, j * 20, 20, 20);
     g.save(); g.scale(2.2, 2.2); drawDog(g, Object.assign(skinOpts(s.id), { x: 18, y: 12.5, ang: -.35, walk: 0 })); g.restore();
@@ -1035,7 +1063,8 @@ function renderSkins() {
 /* ---------- controles configurables ---------- */
 const KEY_NAMES = { ShiftLeft: 'SHIFT IZQ', ShiftRight: 'SHIFT DER', Space: 'ESPACIO', Escape: 'ESC', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Mouse0: 'CLIC IZQ', Mouse1: 'CLIC MEDIO', Mouse2: 'CLIC DER', ControlLeft: 'CTRL IZQ', ControlRight: 'CTRL DER', AltLeft: 'ALT IZQ', AltRight: 'ALT DER', Tab: 'TAB', CapsLock: 'BLOQ MAYÚS', Enter: 'ENTER', Backspace: 'RETROCESO' };
 function keyName(c) { if (!c) return '—'; if (KEY_NAMES[c]) return KEY_NAMES[c]; if (c.startsWith('Key')) return c.slice(3); if (c.startsWith('Digit')) return c.slice(5); return c.replace(/^Numpad/, 'NUM ').toUpperCase(); }
-const actionsFor = c => ACTIONS.filter(a => save.keys[a.id].includes(c));
+const modActive = a => !a.mod || modOn(a.mod);
+const actionsFor = c => ACTIONS.filter(a => modActive(a) && save.keys[a.id].includes(c));
 const isAct = id => save.keys[id].some(c => c && keys[c]);
 const bindLabel = id => keyName(save.keys[id].find(Boolean) || null);
 let capturing = null, returnTo = 'menu';
@@ -1069,11 +1098,12 @@ function renderControls() {
     kb.appendChild(r);
   });
   const t = $('bind-table'); t.innerHTML = '';
-  ACTIONS.forEach(a => {
+  ACTIONS.filter(modActive).forEach(a => {
     const tr = document.createElement('tr'), td = document.createElement('td'); td.textContent = a.name; tr.appendChild(td);
     [0, 1].forEach(slot => { const c = document.createElement('td'), b = document.createElement('button'), v = save.keys[a.id][slot]; b.textContent = keyName(v); if (!v) b.classList.add('empty'); b.onclick = () => startCapture(a.id, slot); c.appendChild(b); tr.appendChild(c); });
     t.appendChild(tr);
   });
+  renderModControls();
 }
 function renderSettings() { const S = save.settings; $('m-bpm').value = S.bpm; $('v-bpm').textContent = S.bpm; $('m-key').value = S.key; $('m-mode').value = S.mode; $('m-dens').value = S.dens; buildProgOptions(); $('v-dens').textContent = S.dens; document.querySelectorAll('#m-genres button').forEach(b => b.classList.toggle('on', b.dataset.g === S.genre)); if (window.renderUserPresets) renderUserPresets(); applyEQ(); $('s-music').value = save.settings.music; $('s-sfx').value = save.settings.sfx; $('v-music').textContent = save.settings.music; $('v-sfx').textContent = save.settings.sfx; }
 $('s-music').addEventListener('input', e => { save.settings.music = +e.target.value; $('v-music').textContent = e.target.value; if (musicGain) musicGain.gain.value = save.settings.music / 100; });
@@ -1154,12 +1184,12 @@ const SR_SCENE = [
 let dlg = null;
 function drawPortraits() {
   const a = $('pf').getContext('2d'), b = $('pp').getContext('2d'); a.clearRect(0, 0, 120, 90); b.clearRect(0, 0, 120, 90); a.imageSmoothingEnabled = b.imageSmoothingEnabled = false;
-  a.save(); a.scale(3.6, 3.6); drawDog(a, Object.assign(skinOpts(save.skin), { x: 12.2, y: 12.5, ang: 0, walk: 0 })); a.restore();
-  b.save(); b.scale(3.6, 3.6); drawDog(b, { x: 21, y: 12.5, ang: Math.PI, walk: 0, fur: '#2d2a35', fur2: '#1c1a22', beard: '#e9dfcf', bandana: '#e8472b', boss: true, browC: '#2a1a10' }); b.restore();
+  a.save(); a.scale(3.6, 3.6); drawDog(a, Object.assign(skinOpts(curSkin()), { x: 12.2, y: 12.5, ang: 0, walk: 0 })); a.restore();
+  b.save(); b.scale(3.6, 3.6); const sc = lvl.scene; drawDog(b, { x: 21, y: 12.5, ang: Math.PI, walk: 0, fur: sc ? sc.fur : '#2d2a35', fur2: sc ? sc.fur2 : '#1c1a22', beard: sc ? sc.beard : '#e9dfcf', bandana: sc ? sc.bandana : '#e8472b', boss: true, browC: '#2a1a10' }); b.restore();
 }
 function showLine() {
   const [who, text] = dlg.lines[dlg.i]; $('dlg-name').textContent = who; dlg.txt = text; dlg.pos = 0; $('dlg-text').textContent = '';
-  $('pf').classList.toggle('dim', who !== 'FRANCIS'); $('pp').classList.toggle('dim', who !== 'SR. PITBULL');
+  $('pf').classList.toggle('dim', who !== 'FRANCIS'); $('pp').classList.toggle('dim', who !== (lvl.scene ? lvl.scene.name : 'SR. PITBULL'));
   clearInterval(dlg.timer); dlg.timer = setInterval(() => { dlg.pos++; $('dlg-text').textContent = dlg.txt.slice(0, dlg.pos); if (dlg.pos >= dlg.txt.length) clearInterval(dlg.timer); }, 28);
 }
 function startDialogue(lines, onEnd) { state = 'dialogue'; dlg = { lines, i: 0, onEnd, txt: '', pos: 0, timer: 0 }; showScreen('dialogue'); drawPortraits(); showLine(); }
@@ -1185,6 +1215,7 @@ function dispatch(code, acts) {
     if (acts.includes('attack')) mouse.click = true;
     if (acts.includes('pickup')) pickup();
     if (acts.includes('bark')) bark();
+    { const mm = acts.filter(a => MOD_ACTIONS.some(q => q.id === a)); if (mm.length) modAct(mm); }
     if (acts.includes('throw')) throwWeapon();
     if (acts.includes('pause')) { state = 'pause'; showScreen('pause'); } else if (acts.includes('restart')) restart();
   } else if (state === 'pause') { if (acts.includes('pause') && $('pause').classList.contains('show')) beginPlay(); }
@@ -1215,7 +1246,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => { if (returnTo === 'menu') state = 'menu'; showScreen(returnTo); }));
 $('b-resume').onclick = beginPlay; $('b-restart').onclick = restart; $('b-quit').onclick = () => { state = 'menu'; showScreen('menu'); };
 $('b-pcontrols').onclick = () => { returnTo = 'pause'; showScreen('controls'); }; $('b-psettings').onclick = () => { returnTo = 'pause'; showScreen('settings'); };
-$('b-next').onclick = () => { startLevel(lvlIdx + 1); }; $('b-again').onclick = () => startLevel(lvlIdx); $('b-menu2').onclick = () => { state = 'menu'; showScreen('menu'); };
+$('b-next').onclick = () => { startLevel(nextLevelId()); }; $('b-again').onclick = () => startLevel(lvlIdx); $('b-menu2').onclick = () => { state = 'menu'; showScreen('menu'); };
 
 /* ---------- bucle ---------- */
 let last = performance.now();
@@ -1230,4 +1261,4 @@ function frame(now) {
 buildLogo(); (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {});
 requestAnimationFrame(frame);
 // ganchos de prueba
-window.__fyc = { startLevel, beginPlay, get state() { return state; }, get player() { return player; }, get enemies() { return enemies; }, enemiesAll: () => allEnemies(), get floors() { return floors; }, get cur() { return curFloor; }, useStairs, get stairs() { return stairs; }, get lvl() { return lvl; }, get boss() { return allEnemies().find(e => e.t.sr); }, killEnemy, beatBoss, get grenades() { return grenades; }, get barrels() { return barrels; }, get doors() { return doors; }, explode, meleeSweep, playerAttack, get items() { return items; }, save, LEVELS };
+window.__fyc = { get cam() { return cam; }, get SCALE() { return SCALE; }, mouse, get bullets() { return bullets; }, modOn, get MR() { return MR; }, castSpell, fireCannon, fishCall, fishParty, modAct, MODLV, MODS, startLevel, beginPlay, get state() { return state; }, get player() { return player; }, get enemies() { return enemies; }, enemiesAll: () => allEnemies(), get floors() { return floors; }, get cur() { return curFloor; }, useStairs, get stairs() { return stairs; }, get lvl() { return lvl; }, get boss() { return allEnemies().find(e => e.t.sr); }, killEnemy, beatBoss, get grenades() { return grenades; }, get barrels() { return barrels; }, get doors() { return doors; }, explode, meleeSweep, playerAttack, get items() { return items; }, save, LEVELS };
