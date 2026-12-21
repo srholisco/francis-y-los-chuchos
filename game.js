@@ -448,7 +448,7 @@ function loadFloor(i) {
 }
 const getLevel = i => typeof i === 'string' ? MODLV[i] : LEVELS[i];
 function startLevel(i) {
-  lvlIdx = i; lvl = getLevel(i);
+  lvlIdx = i; lvl = getLevel(i); ckpt = null;
   player = { x: 0, y: 0, r: 7, ang: 0, weapon: null, cd: 0, swing: 0, swingDur: .15, swingAng: 0, swingHit: null, sweeping: false, stairLock: false, walk: 0, dead: false, flash: 0, vx: 0, vy: 0 };
   const maps = lvl.floors || [lvl.map];
   floors = []; curFloor = 0; grid = null;
@@ -592,7 +592,7 @@ function damageEnemy(e, n, ang, how) {
 }
 function killPlayer(ang) {
   if (player.dead || state !== 'play') return; if (modShield()) return; player.dead = true; splat(player.x, player.y, ang, 24, true); shake = 8; sfx('die');
-  state = 'dead'; combo = 0; comboPts = 0; modOnDeath(); setTimeout(() => { if (state === 'dead') showScreen('dead'); }, 450);
+  state = 'dead'; combo = 0; comboPts = 0; modOnDeath(); setTimeout(() => { if (state === 'dead') { showScreen('dead'); const tn = $('dead').querySelector('.tiny'); if (tn) tn.textContent = ckpt && ckpt.lvl === lvlIdx ? 'clic o R para reaparecer en el piso ' + (ckpt.floor + 1) : 'clic o R para reintentar'; } }, 450);
 }
 function noiseAt(x, y, radius) {
   for (const e of enemies) { if (e.dead || e.down > 0 || e.state === 'hunt') continue; const d = Math.hypot(e.x - x, e.y - y); const r = los(e.x, e.y, x, y) ? radius : radius * .55; if (d < r) { e.state = 'hunt'; e.react = rand(.3, .7); e.lost = 0; } }
@@ -674,9 +674,25 @@ function throwGrenadeAt(e, tgt) {
   grenades.push({ x: e.x + Math.cos(a) * 12, y: e.y + Math.sin(a) * 12, vx: Math.cos(a) * v0, vy: Math.sin(a) * v0, t: 1.4 });
 }
 function openDoor(d) { d.open = true; grid[d.ty * MW + d.tx] = 0; flowTile = -1; sfx('swing'); }
+/* ---------- checkpoint al cambiar de piso ---------- */
+let ckpt = null;
+function cloneCanvas(c) { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c, 0, 0); return n; }
+function takeCheckpoint() {
+  ckpt = { lvl: lvlIdx, floor: curFloor, px: player.x, py: player.y, weapon: player.weapon ? { ...player.weapon } : null, score, kills, total, maxCombo, cleared, bossBeaten,
+    floors: floors.map(f => ({ grid: f.grid.slice(), enemies: structuredClone(f.enemies), items: structuredClone(f.items), doors: f.doors.map(d => ({ ...d })), barrels: f.barrels.map(b => ({ ...b })), blood: cloneCanvas(f.blood) })) };
+}
+function respawn() { // vuelve a la última llegada a un piso, con el estado del nivel tal como estaba en ese momento
+  const c = ckpt; if (!c || c.lvl !== lvlIdx) { restart(); return; }
+  floors.forEach((f, i) => { const q = c.floors[i]; f.grid = q.grid.slice(); f.enemies = structuredClone(q.enemies); f.items = structuredClone(q.items); f.doors = q.doors.map(d => ({ ...d })); f.barrels = q.barrels.map(b => ({ ...b })); f.bullets = []; f.thrown = []; f.grenades = []; f.blood = cloneCanvas(q.blood); });
+  const mana = 100; player = { x: c.px, y: c.py, r: 7, ang: 0, weapon: c.weapon ? { ...c.weapon } : null, cd: 0, swing: 0, swingDur: .15, swingAng: 0, swingHit: null, sweeping: false, stairLock: true, walk: 0, dead: false, flash: 0, vx: 0, vy: 0, mana };
+  score = c.score; kills = c.kills; total = c.total; maxCombo = c.maxCombo; cleared = c.cleared; bossBeaten = c.bossBeaten; combo = 0; comboT = 0; comboPts = 0; shake = 0; pendingScene = 0;
+  grid = null; loadFloor(c.floor); cam = { x: player.x - VW / 2, y: player.y - VH / 2 };
+  MR.shield = 0; MR.fx = []; MR.cannonCd = 0; MR.spellCd = 0; MR.fish.forEach((f, i) => { f.x = player.x + (i - 1) * 14; f.y = player.y + 10; f.dashT = 0; f.chg = 0; f.force = null; });
+  beginPlay(); setMsg('CHECKPOINT · PISO ' + (curFloor + 1), 1.8);
+}
 function useStairs(s) {
   if (!s.to) return; loadFloor(s.to.floor); player.x = s.to.x; player.y = s.to.y; player.stairLock = true; mouse.click = false;
-  cam.x = player.x - VW / 2; cam.y = player.y - VH / 2; sfx('pickup'); setMsg('PISO ' + (curFloor + 1), 1.2);
+  cam.x = player.x - VW / 2; cam.y = player.y - VH / 2; sfx('pickup'); setMsg('PISO ' + (curFloor + 1) + ' · CHECKPOINT', 1.5); takeCheckpoint();
 }
 function spawnGuards(types) {
   const f = floors[curFloor]; const pts = f.spawns.length ? f.spawns.slice() : [];
@@ -1252,7 +1268,7 @@ function dispatch(code, acts) {
     if (acts.includes('throw')) throwWeapon();
     if (acts.includes('pause')) { state = 'pause'; showScreen('pause'); } else if (acts.includes('restart')) restart();
   } else if (state === 'pause') { if (acts.includes('pause') && $('pause').classList.contains('show')) beginPlay(); }
-  else if (state === 'dead') { if (acts.includes('restart') || (acts.includes('attack') && $('dead').classList.contains('show'))) restart(); }
+  else if (state === 'dead') { if (acts.includes('restart') || (acts.includes('attack') && $('dead').classList.contains('show'))) respawn(); }
   else if (state === 'intro' && (code === 'Enter' || code === 'Space')) beginPlay();
   else if (state === 'dialogue' && (code === 'Enter' || code === 'Space' || acts.includes('attack'))) advanceDialogue();
 }
@@ -1294,4 +1310,4 @@ function frame(now) {
 buildLogo(); (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {});
 requestAnimationFrame(frame);
 // ganchos de prueba
-window.__fyc = { get cam() { return cam; }, get SCALE() { return SCALE; }, mouse, get bullets() { return bullets; }, modOn, get MR() { return MR; }, castSpell, fireCannon, fishCall, fishParty, modAct, MODLV, MODS, startLevel, beginPlay, get state() { return state; }, get player() { return player; }, get enemies() { return enemies; }, enemiesAll: () => allEnemies(), get floors() { return floors; }, get cur() { return curFloor; }, useStairs, get stairs() { return stairs; }, get lvl() { return lvl; }, get boss() { return allEnemies().find(e => e.t.sr); }, killEnemy, beatBoss, get grenades() { return grenades; }, get barrels() { return barrels; }, get doors() { return doors; }, explode, meleeSweep, playerAttack, get items() { return items; }, save, LEVELS };
+window.__fyc = { respawn, get cam() { return cam; }, get SCALE() { return SCALE; }, mouse, get bullets() { return bullets; }, modOn, get MR() { return MR; }, castSpell, fireCannon, fishCall, fishParty, modAct, MODLV, MODS, startLevel, beginPlay, get state() { return state; }, get player() { return player; }, get enemies() { return enemies; }, enemiesAll: () => allEnemies(), get floors() { return floors; }, get cur() { return curFloor; }, useStairs, get stairs() { return stairs; }, get lvl() { return lvl; }, get boss() { return allEnemies().find(e => e.t.sr); }, killEnemy, beatBoss, get grenades() { return grenades; }, get barrels() { return barrels; }, get doors() { return doors; }, explode, meleeSweep, playerAttack, get items() { return items; }, save, LEVELS };
