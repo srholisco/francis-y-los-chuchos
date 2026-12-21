@@ -1,0 +1,26 @@
+name: Publicar en Neocities
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: neocities
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar carpeta del juego
+        run: |
+          mkdir -p dist/francis-y-los-chuchos
+          cp index.html style.css game.js levels.js dog_logo.png dist/francis-y-los-chuchos/
+      - name: Subir a Neocities
+        uses: bcomnes/deploy-to-neocities@v3
+        with:
+          api_token: ${{ secrets.NEOCITIES_API_TOKEN }}
+          dist_dir: dist
+          cleanup: false

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRANCIS Y LOS CHUCHOS</title>
+<meta name="claude:search" content="Juego de acción top-down en estilo Hotline Miami: Francis, una schnauzer negra, y su banda Los Chuchos eliminan a los pitbulls rivales con armas cuerpo a cuerpo y de fuego. Cinco niveles, tienda de skins (buzo verde), HUD con arma y balas. Parecido a Hotline Miami, shooter arcade, pixel art neón.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Permanent+Marker&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="fx-hue"></div><div id="fx-scan"></div><div id="fx-vig"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hud-level"></div>
+  <div id="hud-right"><div id="hud-score">0</div><div id="hud-combo"></div></div>
+  <div id="hud-enemies"></div>
+  <div id="hud-weapon"><canvas id="wicon" width="96" height="64"></canvas><div><div id="wname">PATAS</div><div id="wammo">∞</div></div></div>
+  <div id="hud-hint"></div>
+  <div id="msg"></div>
+</div>
+
+<!-- MENÚ -->
+<section id="menu" class="screen show">
+  <div class="logo-card">
+    <img id="logo-dog" src="dog_logo.png" alt="">
+    <div class="logo-text"><canvas id="logo-francis"></canvas><canvas id="logo-chuchos"></canvas></div>
+  </div>
+  <div class="btns">
+    <button data-go="levels">JUGAR</button>
+    <button data-go="skins">SKINS</button>
+    <button data-go="controls">CONTROLES</button>
+    <button data-go="settings">AJUSTES</button>
+  </div>
+  <div class="tiny">Hecho con amor perruno · versión 0.1</div>
+</section>
+
+<section id="levels" class="screen">
+  <h2>ELEGÍ EL NIVEL</h2>
+  <div id="level-list"></div>
+  <button class="back" data-go="menu">‹ VOLVER</button>
+</section>
+
+<section id="skins" class="screen">
+  <h2>SKINS</h2>
+  <div class="bones">🦴 <span id="bones">0</span> huesos</div>
+  <div id="skin-list"></div>
+  <button class="back" data-go="menu">‹ VOLVER</button>
+</section>
+
+<section id="controls" class="screen">
+  <h2>CONTROLES</h2>
+  <div class="story">Dos bandas venden en la ciudad: <b>Los Chuchos</b> y los <b>Pitbulls</b>. Los pitbulls se están saliendo de las líneas. Francis y su banda tienen que ponerlos en su lugar. Un golpe y se acabó: para vos también.</div>
+  <div id="kb"></div>
+  <div class="tiny">Apuntar: mouse · Tocá un casillero y presioná la tecla nueva (Supr lo borra, Esc cancela)</div>
+  <table id="bind-table"></table>
+  <div class="story small">Las patas sin arma <b>aturden</b>: remata al pitbull caído con otro golpe. Los disparos hacen ruido y atraen a todos.</div>
+  <div class="btns"><button class="back" id="b-keys-reset">RESTAURAR</button><button class="back" data-back>‹ VOLVER</button></div>
+</section>
+
+<section id="settings" class="screen">
+  <h2>AJUSTES</h2>
+  <div class="slider"><label>MÚSICA <span id="v-music">100</span>%</label><input type="range" id="s-music" min="0" max="100" step="1"></div>
+  <div class="slider"><label>EFECTOS <span id="v-sfx">100</span>%</label><input type="range" id="s-sfx" min="0" max="100" step="1"></div>
+  <div class="mbox"><h3>MÚSICA PROCEDURAL</h3>
+    <div class="btns" id="m-genres"></div>
+    <h3>MIS PRESETS</h3>
+    <div class="btns" id="m-user"></div>
+    <div class="msel"><label>NOMBRE<input id="m-name" maxlength="24" placeholder="mi preset"></label><button class="back" id="m-save">GUARDAR ACTUAL</button><button class="back" id="m-exp">DESCARGAR .TXT</button><button class="back" id="m-imp">CARGAR .TXT</button><input type="file" id="m-file" accept=".txt,text/plain" hidden></div>
+    <div class="tiny" id="m-msg"></div>
+    <div class="slider"><label>TEMPO <i id="beat-dot"></i> <span id="v-bpm">124</span> BPM</label><input type="range" id="m-bpm" min="50" max="200" step="1"></div>
+    <h3>ECUALIZADOR</h3>
+    <div class="eq" id="m-eq"></div><button class="back" id="m-eqreset">PLANO</button>
+    <div class="msel"><label>TONALIDAD<select id="m-key"></select></label><label>PROGRESIÓN<select id="m-prog"></select></label><label>MODO<select id="m-mode"><option value="minor">MENOR</option><option value="major">MAYOR</option></select></label><label>COMPLEJIDAD <span id="v-dens">3</span><input type="range" id="m-dens" min="0" max="6" step="1"></label><button class="back" id="m-var">OTRA VARIACIÓN</button></div>
+  </div>
+  <button class="back" data-back>‹ VOLVER</button>
+</section>
+
+<section id="intro" class="screen"><div class="intro-box"><div id="intro-sub"></div><div id="intro-name"></div><div id="intro-brief"></div><div class="tiny">clic para empezar</div></div></section>
+
+<section id="pause" class="screen"><h2>PAUSA</h2>
+  <div class="btns"><button id="b-resume">SEGUIR</button><button id="b-restart">REINICIAR</button><button id="b-pcontrols">CONTROLES</button><button id="b-psettings">AJUSTES</button><button id="b-quit">MENÚ</button></div></section>
+
+<section id="dead" class="screen clear-bg"><div class="dead-box">TE MATARON<div class="tiny">clic o R para reintentar</div></div></section>
+
+<section id="dialogue" class="screen clear-bg"><div class="dlg">
+  <div class="dlg-ports"><canvas id="pf" width="120" height="90"></canvas><canvas id="pp" width="120" height="90"></canvas></div>
+  <div class="dlg-box"><div id="dlg-name"></div><div id="dlg-text"></div><div class="tiny">clic para seguir</div></div>
+</div></section>
+
+<section id="result" class="screen">
+  <h2>NIVEL COMPLETO</h2>
+  <div id="rank">S</div>
+  <table id="res-table"></table>
+  <div class="btns"><button id="b-next">SIGUIENTE</button><button id="b-again">REPETIR</button><button id="b-menu2">MENÚ</button></div>
+</section>
+
+<div id="capture"><div>PRESIONÁ UNA TECLA O BOTÓN DEL MOUSE<br><b id="capture-what"></b><br><span>Supr borra · Esc cancela</span></div></div>
+
+<script src="levels.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

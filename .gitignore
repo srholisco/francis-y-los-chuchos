@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+dist/
+crop_raw.png
+dog_b64.txt
+preview.png
+check.js
