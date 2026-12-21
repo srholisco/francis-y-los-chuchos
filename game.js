@@ -146,6 +146,7 @@ const GEN = {
   tango: { n: 'Tango', bpm: 96, min: HAR, pr: { minor: [[0, 3, 4, 0], [0, 5, 3, 4], [0, 6, 5, 4], [0, 3, 6, 4], [0, 4, 5, 3]], major: [[0, 3, 4, 0], [0, 5, 1, 4], [0, 5, 3, 4], [0, 4, 5, 3], [0, 1, 4, 0]] }, grid: [0, 3, 6, 8, 11, 14] },
   rock: { n: 'Rock', bpm: 128, min: NAT, pr: { minor: [[0, 5, 2, 6], [0, 6, 5, 6], [0, 3, 6, 5], [0, 2, 5, 6], [0, 5, 6, 0]], major: [[0, 4, 5, 3], [0, 3, 4, 3], [0, 5, 3, 4], [0, 3, 5, 4], [0, 4, 3, 4]] }, grid: [0, 2, 4, 6, 8, 10, 12, 14] },
   jazz: { n: 'Jazz', bpm: 128, min: HAR, pr: { minor: [[1, 4, 0, 0], [1, 4, 0, 5], [0, 3, 6, 2], [1, 4, 0, 3], [0, 5, 1, 4]], major: [[1, 4, 0, 5], [1, 4, 0, 0], [0, 5, 1, 4], [2, 5, 1, 0], [0, 3, 1, 4]] }, grid: [0, 2, 4, 6, 8, 10, 12, 14] },
+  vaporwave: { n: 'Vaporwave', bpm: 100, min: NAT, pr: { minor: [[0, 5, 2, 6], [0, 5, 3, 6], [0, 3, 5, 6], [0, 6, 5, 4], [0, 2, 5, 4]], major: [[0, 4, 5, 3], [0, 5, 3, 4], [0, 3, 5, 4], [3, 4, 2, 5], [0, 2, 3, 4]] }, grid: [0, 3, 6, 8, 10, 14] },
   hiphop: { n: 'Hip hop', bpm: 90, min: NAT, pr: { minor: [[0, 5, 2, 6], [0, 3, 5, 4], [0, 0, 5, 6], [0, 6, 5, 4], [0, 2, 3, 5]], major: [[0, 5, 3, 4], [0, 3, 5, 4], [0, 4, 5, 0], [0, 5, 1, 4], [0, 3, 0, 4]] }, grid: [0, 3, 6, 8, 10, 13] },
 };
 const FR_PROGS = [{ n: 'Original', p: [0, 0, 5, 3] }, { n: 'Ascendente', p: [0, 3, 5, 7] }, { n: 'Clásica', p: [0, 5, 7, 5] }, { n: 'Oscura', p: [0, 8, 3, 10] }, { n: 'Épica', p: [0, 0, 7, 5] }, { n: 'Vaivén', p: [0, 3, 0, 10] }];
@@ -226,6 +227,15 @@ function playStep(n, t) {
       if (pos % 4 === 0) { const k = pos / 4, nr = dm(mus.prog[(bar + 1) % 4]) - 12; const m = [bassM, ch3[1] - 12, ch3[2] - 12, nr + (nr > bassM ? -1 : 1)][k]; pnote(t, mtof(m), beat * .9, 'triangle', .3, { lp: 600 }); }
       if (mus.comp[b8].includes(pos)) ch4.forEach(m => { pnote(t, mtof(m + 12), sd * 2.5, 'triangle', .04, { lp: 2200, atk: .01 }); pnote(t, mtof(m + 12), sd * 2.5, 'sine', .03, { atk: .01 }); });
       if (mel) pnote(t, mf, mel.dur * sd, 'triangle', .07, { lp: 3000, atk: .02 }); break;
+    case 'vaporwave': { // synthwave dreamy: bombo a negras, caja con eco, bajo en corcheas, pad ancho y lead con coro
+      if (pos % 4 === 0) pkick(t, pos % 8 === 0 ? .8 : .6, .2);
+      if (pos === 4 || pos === 12) { psnare(t, .42); psnare(t + beat * .75, .12); }
+      if (pos % 2 === 0) phat(t, pos % 4 === 0 ? .1 : .07, .03); if (S.dens >= 3 && pos % 4 === 2) phat(t, .1, .09);
+      if (pos % 2 === 0) pnote(t, mtof(bassM + [0, 12, 0, 12, 0, 12, 7, 12][pos / 2]), sd * 1.8, 'sawtooth', .2, { lp: 650 });
+      if (pos === 0 || (pos === 8 && S.dens >= 4)) ch4.forEach((m, i) => { pnote(t, mtof(m), beat * (pos === 0 ? 4 : 2), 'sawtooth', .03, { lp: 1500, det: i * 7 - 10, atk: .25 }); pnote(t, mtof(m + 12), beat * (pos === 0 ? 4 : 2), 'triangle', .02, { det: 9 - i * 5, atk: .3 }); });
+      if (S.dens >= 2 && pos % 2 === 1) pnote(t, mtof(ch4[(pos >> 1) % 4] + 12), sd * 1.5, 'square', .022, { lp: 2400, atk: .005 });
+      if (mel) { pnote(t, mf, mel.dur * sd, 'sawtooth', .055, { lp: 2800, atk: .04, det: 6, vib: 1 }); pnote(t, mf, mel.dur * sd, 'square', .028, { lp: 2000, atk: .04, det: -8 }); }
+      break; }
     case 'hiphop':
       if (pos === 0 || pos === 10 || (pos === 7 && S.dens >= 2) || (pos === 3 && S.dens >= 4)) pkick(t, .95, .22);
       if (pos === 4 || pos === 12) { psnare(t, .5); pnoise(t, .08, .2, 'bandpass', 1800); }
