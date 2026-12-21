@@ -18,6 +18,8 @@ jobs:
         run: |
           mkdir -p dist/francis-y-los-chuchos
           cp index.html style.css game.js levels.js dog_logo.png dist/francis-y-los-chuchos/
+          # evita que el navegador/CDN sirva versiones viejas: cada deploy usa una URL distinta
+          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" dist/francis-y-los-chuchos/index.html
       - name: Subir a Neocities
         uses: bcomnes/deploy-to-neocities@v3
         with:
