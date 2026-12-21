@@ -26,8 +26,3 @@ jobs:
           api_key: ${{ secrets.NEOCITIES_API_TOKEN || secrets.NEOCITIES_API_KEY }}
           dist_dir: dist
           cleanup: false
-      - name: Borrar copia duplicada vieja (una sola vez)
-        env:
-          KEY: ${{ secrets.NEOCITIES_API_TOKEN || secrets.NEOCITIES_API_KEY }}
-        run: |
-          curl -s -H "Authorization: Bearer $KEY" -d 'filenames[]=francis-y-los-chuchos' https://neocities.org/api/delete
