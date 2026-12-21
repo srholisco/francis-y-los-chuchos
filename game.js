@@ -467,7 +467,7 @@ function startLevel(i) {
   cam = { x: player.x - VW / 2, y: player.y - VH / 2 };
   loadFloor(startFloor); modStart(startFloor);
   lastWeaponKey = '#'; setMsg('');
-  showScreen('intro'); $('intro-sub').textContent = lvl.sub; $('intro-name').textContent = lvl.name; $('intro-brief').textContent = lvl.brief;
+  showScreen('intro'); $('intro-sub').textContent = lvl.sub; $('intro-name').textContent = lvl.name; typeIntro(lvl.brief);
   state = 'intro';
 }
 /* civiles: perros de decoración (bailan, hacen fila, esperan); no se pueden matar ni cuentan para el nivel */
@@ -1021,6 +1021,12 @@ function winLevel() {
   $('b-next').style.display = nextLevelId() != null ? '' : 'none'; setMsg('');
   setTimeout(() => showScreen('result'), 500);
 }
+let introTok = 0;
+function typeIntro(txt) { // el texto previo a la misión se escribe letra a letra con la voz de quien habla
+  const tok = ++introTok, m = /^([A-ZÁÉÍÓÚÑa-záéíóúñ. ]{2,18}):/.exec(txt), who = m ? m[1].toUpperCase() : 'NARRADOR', el = $('intro-brief'); el.textContent = ''; let pos = 0;
+  const step = () => { if (tok !== introTok || state !== 'intro') { if (tok === introTok) el.textContent = txt; return; } pos++; el.textContent = txt.slice(0, pos); const ch = txt[pos - 1]; dlgVoice(who, ch, pos, txt); if (pos < txt.length) setTimeout(step, ',;:'.includes(ch) ? 150 : '.!?…'.includes(ch) ? 300 : 28); };
+  setTimeout(step, 250);
+}
 function nextLevelId() { if (typeof lvlIdx === 'string') { const n = lvl.mod + ':' + (lvl.idx + 1); return MODLV[n] && modOn(lvl.mod) ? n : null; } return lvlIdx + 1 < LEVELS.length ? lvlIdx + 1 : null; }
 function renderLevels() {
   const el = $('level-list'); el.innerHTML = '';
@@ -1201,6 +1207,8 @@ const VOICES = {
   'SR. PITBULL': { type: 'sawtooth', f: 125, rng: 5, dur: .08, vol: .11, slide: .75 },
   'CHOCO': { type: 'triangle', f: 330, rng: 6, dur: .06, vol: .15, slide: .9 },
   'ROCKY': { type: 'square', f: 200, rng: 5, dur: .07, vol: .09, slide: .85 },
+  'FIDEO': { type: 'triangle', f: 400, rng: 7, dur: .055, vol: .15, slide: .95 },
+  'TODOS': { type: 'square', f: 260, rng: 8, dur: .06, vol: .08, slide: .9 },
   'ARCHIMAGO': { type: 'sine', f: 420, rng: 9, dur: .1, vol: .17, slide: 1.25, vib: true },
   'TIBURÓN PITBULL': { type: 'sawtooth', f: 92, rng: 4, dur: .1, vol: .12, slide: .7, noise: true },
   'DEMONIO JEFE': { type: 'sawtooth', f: 68, rng: 6, dur: .12, vol: .14, slide: .6, noise: true, sub: true },
