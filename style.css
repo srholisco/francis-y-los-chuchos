@@ -155,3 +155,8 @@ td:first-child{color:#19e3ff}
 .mod-row{display:flex;gap:10px;align-items:flex-start;font-size:8px;line-height:1.8;margin:5px 0}
 .mod-row .kk{flex:none;min-width:70px;text-align:center;border:2px solid var(--c);color:var(--c);padding:3px 5px}
 .mod-row .kk.dot{border:0}
+
+.credits{max-width:560px;text-align:center;font-size:8px;line-height:1.9;color:#9fc3ff;display:flex;flex-direction:column;gap:5px}
+.credits .al{color:#ffe14d}
+.credits a{color:#ffe14d;text-decoration:underline;cursor:pointer}
+.credits a:hover{color:#ff2d95}
