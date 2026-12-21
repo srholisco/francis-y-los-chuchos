@@ -16,13 +16,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Armar carpeta del juego
         run: |
-          mkdir -p dist/francis-y-los-chuchos
-          cp index.html style.css game.js levels.js dog_logo.png dist/francis-y-los-chuchos/
+          mkdir -p dist/juegos/francis-y-los-chuchos
+          cp index.html style.css game.js levels.js dog_logo.png dist/juegos/francis-y-los-chuchos/
           # evita que el navegador/CDN sirva versiones viejas: cada deploy usa una URL distinta
-          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" dist/francis-y-los-chuchos/index.html
+          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" dist/juegos/francis-y-los-chuchos/index.html
       - name: Subir a Neocities
         uses: bcomnes/deploy-to-neocities@v3
         with:
           api_key: ${{ secrets.NEOCITIES_API_TOKEN || secrets.NEOCITIES_API_KEY }}
           dist_dir: dist
           cleanup: false
+      - name: Borrar copia duplicada vieja (una sola vez)
+        env:
+          KEY: ${{ secrets.NEOCITIES_API_TOKEN || secrets.NEOCITIES_API_KEY }}
+        run: curl -s -H "Authorization: Bearer $KEY" -d 'filenames[]=francis-y-los-chuchos' https://neocities.org/api/delete
