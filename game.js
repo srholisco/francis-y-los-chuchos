@@ -79,7 +79,7 @@ Object.assign(W, MODW); Object.assign(PICK, MODPICK); Object.assign(ETYPE, MODET
 const STAGES = ['ESTADIO 1 — LOS PITBULLS', 'ESTADIO 2 — LOS DÓBERMAN'];
 
 /* ---------- audio ---------- */
-let AC = null, master = null, musicGain = null, sfxGain = null, muted = false, noiseBuf = null, musicStep = 0, musicNext = 0, musicTimer = null, musicRoot = 0, darkF = null, darkK = 1, darkOn = false;
+let AC = null, master = null, musicGain = null, sfxGain = null, muted = false, noiseBuf = null, musicStep = 0, musicNext = 0, musicTimer = null, musicRoot = 0, clearMode = false, clearAt = 0, clearWant = false;
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
@@ -87,7 +87,7 @@ function initAudio() {
     master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination);
     musicGain = AC.createGain(); musicGain.gain.value = save.settings.music / 100;
     eqF = EQ_BANDS.map((b, i) => { const f = AC.createBiquadFilter(); f.type = b.t; f.frequency.value = b.f; if (b.t === 'peaking') f.Q.value = 1; f.gain.value = save.settings.eq[i]; return f; });
-    darkF = AC.createBiquadFilter(); darkF.type = 'lowpass'; darkF.frequency.value = 22000; darkF.Q.value = .8; musicGain.connect(darkF); darkF.connect(eqF[0]); eqF.forEach((f, i) => f.connect(eqF[i + 1] || master));
+    musicGain.connect(eqF[0]); eqF.forEach((f, i) => f.connect(eqF[i + 1] || master));
     sfxGain = AC.createGain(); sfxGain.gain.value = save.settings.sfx / 100; sfxGain.connect(master);
     pmus = AC.createGain(); pmus.gain.value = .6; pmus.connect(musicGain);
     distCurve = new Float32Array(256); for (let i = 0; i < 256; i++) distCurve[i] = Math.tanh((i / 128 - 1) * 4);
@@ -107,9 +107,31 @@ function noise(t, dur, vol, freq, dest) {
   const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
   s.connect(f); f.connect(g); g.connect(dest || sfxGain); s.start(t, Math.random() * .5); s.stop(t + dur + .02);
 }
+/* al subirse al auto: portazo, burro de arranque, el motor agarra, ralentí, aceleración y se va */
+function chug(t, dur, f0, f1, rate, vol) {
+  const o = AC.createOscillator(), g = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur);
+  l.type = 'square'; l.frequency.value = rate; g.gain.value = vol * .5; lg.gain.value = vol * .5; l.connect(lg); lg.connect(g.gain); f.type = 'lowpass'; f.frequency.value = 520; o.connect(f); f.connect(g); g.connect(sfxGain);
+  o.start(t); l.start(t); o.stop(t + dur); l.stop(t + dur);
+}
+function carStart(t) {
+  noise(t, .14, .4, 220); tone(110, t, .18, 'sine', .5, 38); tone(70, t + .1, .08, 'square', .12, 40); noise(t + .1, .08, .25, 900);
+  chug(t + .55, .95, 50, 60, 13, .3); noise(t + .55, .95, .1, 700);
+  const e = t + 1.65, o1 = AC.createOscillator(), o2 = AC.createOscillator(), lf = AC.createOscillator(), lg = AC.createGain(), g = AC.createGain(), f = AC.createBiquadFilter(), ns = AC.createBufferSource(), nf = AC.createBiquadFilter(), ng = AC.createGain();
+  o1.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = 1200 + 14;
+  for (const o of [o1, o2]) { o.frequency.setValueAtTime(30, e); o.frequency.exponentialRampToValueAtTime(46, e + .14); o.frequency.setValueAtTime(46, e + .14); o.frequency.linearRampToValueAtTime(49, e + 1.1); o.frequency.exponentialRampToValueAtTime(112, e + 2.2); o.frequency.exponentialRampToValueAtTime(74, e + 2.7); o.frequency.exponentialRampToValueAtTime(150, e + 3.6); }
+  f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(300, e); f.frequency.linearRampToValueAtTime(420, e + 1.1); f.frequency.exponentialRampToValueAtTime(1500, e + 2.2); f.frequency.exponentialRampToValueAtTime(900, e + 2.7); f.frequency.exponentialRampToValueAtTime(260, e + 3.9);
+  g.gain.setValueAtTime(.0001, e); g.gain.linearRampToValueAtTime(.3, e + .06); g.gain.setValueAtTime(.22, e + 1.1); g.gain.linearRampToValueAtTime(.36, e + 2.2); g.gain.linearRampToValueAtTime(.26, e + 2.7); g.gain.linearRampToValueAtTime(.34, e + 3.4); g.gain.exponentialRampToValueAtTime(.0001, e + 4.1);
+  lf.frequency.setValueAtTime(11, e); lf.frequency.linearRampToValueAtTime(15, e + 1.1); lf.frequency.exponentialRampToValueAtTime(34, e + 2.2); lf.frequency.exponentialRampToValueAtTime(22, e + 2.7); lf.frequency.exponentialRampToValueAtTime(48, e + 3.6);
+  lg.gain.setValueAtTime(.12, e); lg.gain.linearRampToValueAtTime(.05, e + 1.3); lf.connect(lg); lg.connect(g.gain);
+  ns.buffer = noiseBuf; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 320; ng.gain.setValueAtTime(.0001, e); ng.gain.linearRampToValueAtTime(.12, e + .1); ng.gain.setValueAtTime(.08, e + 1.1); ng.gain.linearRampToValueAtTime(.2, e + 2.2); ng.gain.exponentialRampToValueAtTime(.0001, e + 4.1); ns.connect(nf); nf.connect(ng); ng.connect(sfxGain);
+  o1.connect(f); o2.connect(f); f.connect(g); g.connect(sfxGain);
+  noise(e - .02, .3, .35, 420); tone(140, e, .12, 'square', .12, 60);
+  for (const x of [o1, o2, lf, ns]) { x.start(e); x.stop(e + 4.2); }
+}
 function sfx(k) {
   if (!AC || muted) return; const t = AC.currentTime;
   try {
+    if (k === 'car') { carStart(t); return; }
     if (k === 'pistol') { noise(t, .12, .5, 1800); tone(220, t, .12, 'square', .25, 50); }
     else if (k === 'shotgun') { noise(t, .3, .8, 900); tone(120, t, .25, 'sawtooth', .35, 40); }
     else if (k === 'smg') { noise(t, .07, .35, 2600); tone(260, t, .06, 'square', .15, 90); }
@@ -206,19 +228,33 @@ function playFrancis(n, t) { // el tema original (124 BPM), ahora con tonalidad,
   if (S.dens >= 2 && st % 2 === 0) tone(NOTE(roots + 24 + arp[((st / 2) + off) % 8]), t, .1, 'square', .05, undefined, musicGain);
   else if (S.dens >= 4 && st % 2 === 1) tone(NOTE(roots + 36 + arp[(((st - 1) / 2) + off + 3) % 8]), t, .07, 'square', .025, undefined, musicGain);
 }
-/* zona limpia: la música se vuelve más lenta y tétrica (zumbido grave con tritono, campanitas desafinadas, viento y todo más opaco) */
-function darkLayer(n, t) {
-  const S = save.settings, r = 36 + (musicRoot || 0) + (S.key || 0), amt = clamp((1 - darkK) / .12, 0, 1), beat = 60 / (S.bpm * darkK);
-  if (n % 32 === 0) { pnote(t, mtof(r - 12), beat * 7.5, 'sine', .17 * amt, { atk: 1.2 }); pnote(t, mtof(r), beat * 7.5, 'sawtooth', .035 * amt, { lp: 240, atk: 1.5, det: -14 }); pnote(t, mtof(r + 6), beat * 7.5, 'sine', .06 * amt, { atk: 2, det: 9 }); }
-  if (n % 16 === 8 && Math.random() < .6) pnote(t, mtof(r + 36 + [0, 1, 6, 8, 13][Math.floor(Math.random() * 5)]), 1.8, 'sine', .04 * amt, { atk: .01, det: -20, vib: 1 });
-  if (n % 16 === 4 && Math.random() < .4) pnoise(t, 1, .05 * amt, 'bandpass', 500 + Math.random() * 500);
+/* zona limpia: otra canción, turbia y tétrica (Si♭ menor, pads que se abren y cierran, latido grave, estática de VHS y campanitas desafinadas). Reemplaza a la música de juego hasta cambiar de nivel */
+const CLR_BPM = 68;
+const CLR_CH = [[46, 53, 56, 61, 65], [42, 46, 53, 58, 61], [39, 46, 51, 58, 66], [41, 48, 53, 56, 60]];
+function cpad(t, m, dur, vol) {
+  const g = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3.5;
+  f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(1300, t + dur * .55); f.frequency.exponentialRampToValueAtTime(420, t + dur + 1);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * .4); g.gain.linearRampToValueAtTime(vol * .7, t + dur); g.gain.exponentialRampToValueAtTime(.0001, t + dur + 1.3);
+  for (const d of [-11, 9]) { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = d; o.connect(f); o.start(t); o.stop(t + dur + 1.4); }
+  f.connect(g); g.connect(pmus);
+}
+function playClear(n, t) {
+  if (muted) return;
+  const sd = 60 / CLR_BPM / 4, pos = n % 16, bar = Math.floor(n / 16), ch = CLR_CH[bar % 4].slice();
+  if (bar % 8 === 7) ch[4] = 59; // cada tanto un Si natural contra el Si♭: roce feo
+  if (pos === 0) { ch.forEach(m => cpad(t, m, sd * 16, .028)); pnoise(t, 2.4, .022, 'bandpass', 2500); }
+  if (n % 32 === 0) { pnote(t, mtof(34), sd * 32, 'sine', .2, { atk: 1.5 }); pnote(t, mtof(46), sd * 32, 'triangle', .05, { atk: 2, lp: 300, det: 7 }); }
+  if (pos === 0) pkick(t, .5, .24); if (pos === 3) pkick(t, .3, .18);
+  if (pos % 2 === 0 && Math.random() < .65) pnote(t, mtof(ch[(pos / 2 + bar) % 5] + 24), sd * 1.6, 'triangle', .012, { lp: 2400, atk: .02, det: (Math.random() - .5) * 30 });
+  if (Math.random() < .12) pnoise(t, .025, .05, 'highpass', 6500);
+  if (pos === 8 && Math.random() < .55) pnote(t, mtof(ch[Math.floor(Math.random() * 5)] + 36 + (Math.random() < .25 ? 1 : 0)), 2.6, 'sine', .03, { atk: .005, det: -22, vib: 1 });
+  if (pos === 12 && bar % 4 === 3) pnoise(t, 1.2, .1, 'lowpass', 180);
 }
 function playStep(n, t) {
   if (muted) return;
   const S = save.settings;
-  if (darkK < .97) darkLayer(n, t);
   if (S.genre === 'francis' || !GEN[S.genre]) return playFrancis(n, t);
-  const g = GEN[S.genre], beat = 60 / (S.bpm * darkK), sd = beat / 4, pos = n % 16, bar = Math.floor(n / 16), b8 = bar % 8, deg = mus.prog[bar % 4];
+  const g = GEN[S.genre], beat = 60 / S.bpm, sd = beat / 4, pos = n % 16, bar = Math.floor(n / 16), b8 = bar % 8, deg = mus.prog[bar % 4];
   if (pos === 0 && b8 === 0 && bar > 0) { mus.mseed++; genMel(); }
   const bassM = dm(deg) - 12, ch3 = chordN(deg, 3), ch4 = chordN(deg, 4), mel = mus.mel.get(b8 * 16 + pos), mf = mel ? mtof(dm(mel.deg) + 12) : 0;
   switch (S.genre) {
@@ -263,13 +299,13 @@ function playStep(n, t) {
 function swingShift(n, beat) { const g = save.settings.genre, pos = n % 16; if (g === 'jazz' && pos % 4 === 2) return beat * .1667; if (g === 'hiphop' && pos % 2 === 1) return beat * .04; return 0; }
 function musicTick() {
   if (!AC || !musicOn || AC.state !== 'running') return;
-  const wantDark = cleared && (state === 'play' || state === 'pause' || state === 'dead' || state === 'dialogue');
-  darkK += ((wantDark ? .87 : 1) - darkK) * .03;
-  if (wantDark !== darkOn) { darkOn = wantDark; darkF.frequency.setTargetAtTime(wantDark ? 1900 : 22000, AC.currentTime, 1.2); }
-  const beat = 60 / (save.settings.bpm * darkK); if (musicNext < AC.currentTime - .3) musicNext = AC.currentTime + .05;
+  const now = AC.currentTime, want = cleared && (state === 'play' || state === 'pause' || state === 'dead' || state === 'dialogue' || state === 'win');
+  if (want !== clearWant) { clearWant = want; clearAt = now + .75; musicGain.gain.cancelScheduledValues(now); musicGain.gain.setTargetAtTime(0, now, .18); }
+  if (clearAt && now >= clearAt) { clearAt = 0; clearMode = clearWant; musicStep = 0; musicNext = now + .05; musicGain.gain.cancelScheduledValues(now); musicGain.gain.setTargetAtTime(save.settings.music / 100, now, clearMode ? .9 : .3); }
+  const beat = 60 / (clearMode ? CLR_BPM : save.settings.bpm); if (musicNext < AC.currentTime - .3) musicNext = AC.currentTime + .05;
   while (musicNext < AC.currentTime + .25) {
     const n = musicStep; if (n % 4 === 0) { mus.beats.push({ t: musicNext, d: beat }); if (mus.beats.length > 8) mus.beats.shift(); }
-    playStep(n, musicNext + swingShift(n, beat)); musicNext += beat / 4; musicStep++;
+    if (clearMode) playClear(n, musicNext); else playStep(n, musicNext + swingShift(n, beat)); musicNext += beat / 4; musicStep++;
   }
 }
 function musPhase() { if (!AC || !mus.beats.length) return 1; const now = AC.currentTime; let b = null; for (const x of mus.beats) if (x.t <= now) b = x; return b ? clamp((now - b.t) / b.d, 0, 1) : 1; }
@@ -1041,14 +1077,14 @@ function showScreen(id) {
 }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); $('hud').classList.remove('hidden'); }
 function winLevel() {
-  state = 'win'; sfx('win'); const time = clock, bonus = Math.max(0, Math.round((lvl.par - time) * 10)); const fin = score + bonus;
+  state = 'win'; sfx('win'); if (car) sfx('car'); const time = clock, bonus = Math.max(0, Math.round((lvl.par - time) * 10)); const fin = score + bonus;
   const ratio = fin / (total * 100); const rank = ratio >= 2.4 ? 'S' : ratio >= 1.8 ? 'A' : ratio >= 1.3 ? 'B' : 'C';
   const bones = Math.floor(fin / 10) + 20; save.bones += bones; if (typeof lvlIdx === 'number') save.unlocked = Math.max(save.unlocked, lvlIdx + 2);
   const prev = save.best[lvlIdx]; if (!prev || fin > prev.score) save.best[lvlIdx] = { score: fin, rank }; persist();
   $('rank').textContent = rank; $('result').querySelector('h2').textContent = lvl.endTitle || 'NIVEL COMPLETO';
   $('res-table').innerHTML = `<tr><td>${lvl.mod ? 'Enemigos' : lvl.breed === 'doberman' ? 'Dóberman' : 'Pitbulls'}</td><td>${kills}/${total}</td></tr><tr><td>Tiempo</td><td>${time.toFixed(1)} s (par ${lvl.par})</td></tr><tr><td>Mejor combo</td><td>x${maxCombo}</td></tr><tr><td>Puntos</td><td>${score} + ${bonus} de tiempo</td></tr><tr><td>Huesos 🦴</td><td>+${bones}</td></tr>`;
   $('b-next').style.display = nextLevelId() != null ? '' : 'none'; setMsg('');
-  setTimeout(() => showScreen('result'), 500);
+  setTimeout(() => showScreen('result'), car ? 2800 : 500);
 }
 let introTok = 0;
 function typeIntro(txt) { // el texto previo a la misión se ve completo; la voz de quien habla lo recorre con su cadencia
