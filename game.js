@@ -118,15 +118,15 @@ function carStart(t) {
   chug(t + .28, .5, 150, 185, 11, .16); chug(t + .28, .5, 52, 62, 11, .22); // burro de arranque
   const e = t + .8, o1 = AC.createOscillator(), o2 = AC.createOscillator(), lf = AC.createOscillator(), lg = AC.createGain(), g = AC.createGain(), f = AC.createBiquadFilter(), f2 = AC.createBiquadFilter(), ws = AC.createWaveShaper(), ns = AC.createBufferSource(), nf = AC.createBiquadFilter(), ng = AC.createGain();
   o1.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 1200 + 9;
-  for (const o of [o1, o2]) { o.frequency.setValueAtTime(26, e); o.frequency.exponentialRampToValueAtTime(62, e + .13); o.frequency.exponentialRampToValueAtTime(31, e + .5); o.frequency.setValueAtTime(31, e + .75); o.frequency.exponentialRampToValueAtTime(96, e + 1.3); o.frequency.exponentialRampToValueAtTime(132, e + 1.75); }
-  f.type = 'lowpass'; f.Q.value = 1.5; f.frequency.setValueAtTime(320, e); f.frequency.linearRampToValueAtTime(520, e + .13); f.frequency.linearRampToValueAtTime(380, e + .5); f.frequency.exponentialRampToValueAtTime(1500, e + 1.3); f.frequency.exponentialRampToValueAtTime(700, e + 1.9);
+  for (const o of [o1, o2]) { o.frequency.setValueAtTime(26, e); o.frequency.exponentialRampToValueAtTime(62, e + .13); o.frequency.exponentialRampToValueAtTime(31, e + .5); o.frequency.setValueAtTime(31, e + .75); o.frequency.exponentialRampToValueAtTime(96, e + 1.3); o.frequency.exponentialRampToValueAtTime(132, e + 1.75); o.frequency.exponentialRampToValueAtTime(150, e + 2.2); o.frequency.exponentialRampToValueAtTime(96, e + 3); }
+  f.type = 'lowpass'; f.Q.value = 1.5; f.frequency.setValueAtTime(320, e); f.frequency.linearRampToValueAtTime(520, e + .13); f.frequency.linearRampToValueAtTime(380, e + .5); f.frequency.exponentialRampToValueAtTime(1500, e + 1.3); f.frequency.exponentialRampToValueAtTime(800, e + 1.9); f.frequency.exponentialRampToValueAtTime(240, e + 3);
   f2.type = 'peaking'; f2.frequency.value = 180; f2.Q.value = 1.2; f2.gain.value = 7; ws.curve = distCurve;
-  g.gain.setValueAtTime(.0001, e); g.gain.linearRampToValueAtTime(.3, e + .05); g.gain.linearRampToValueAtTime(.2, e + .5); g.gain.setValueAtTime(.2, e + .75); g.gain.linearRampToValueAtTime(.34, e + 1.3); g.gain.linearRampToValueAtTime(.3, e + 1.7); g.gain.exponentialRampToValueAtTime(.0001, e + 2.05);
+  g.gain.setValueAtTime(.0001, e); g.gain.linearRampToValueAtTime(.3, e + .05); g.gain.linearRampToValueAtTime(.2, e + .5); g.gain.setValueAtTime(.2, e + .75); g.gain.linearRampToValueAtTime(.34, e + 1.3); g.gain.linearRampToValueAtTime(.3, e + 1.7); g.gain.linearRampToValueAtTime(.2, e + 2.2); g.gain.linearRampToValueAtTime(.05, e + 2.9); g.gain.exponentialRampToValueAtTime(.0001, e + 3);
   lf.frequency.setValueAtTime(7, e); lf.frequency.linearRampToValueAtTime(9, e + .75); lg.gain.setValueAtTime(.1, e); lg.gain.linearRampToValueAtTime(.04, e + .75); lg.gain.linearRampToValueAtTime(0, e + 1.3); lf.connect(lg); lg.connect(g.gain);
-  ns.buffer = noiseBuf; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 400; ng.gain.setValueAtTime(.0001, e); ng.gain.linearRampToValueAtTime(.07, e + .1); ng.gain.setValueAtTime(.05, e + .75); ng.gain.linearRampToValueAtTime(.14, e + 1.3); ng.gain.exponentialRampToValueAtTime(.0001, e + 2.05); ns.connect(nf); nf.connect(ng); ng.connect(sfxGain);
+  ns.buffer = noiseBuf; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 400; ng.gain.setValueAtTime(.0001, e); ng.gain.linearRampToValueAtTime(.07, e + .1); ng.gain.setValueAtTime(.05, e + .75); ng.gain.linearRampToValueAtTime(.14, e + 1.3); ng.gain.linearRampToValueAtTime(.1, e + 2.2); ng.gain.linearRampToValueAtTime(.03, e + 2.9); ng.gain.exponentialRampToValueAtTime(.0001, e + 3); ns.connect(nf); nf.connect(ng); ng.connect(sfxGain);
   o1.connect(f); o2.connect(f); f.connect(f2); f2.connect(ws); ws.connect(g); g.connect(sfxGain);
   noise(e - .02, .2, .3, 420);
-  for (const x of [o1, o2, lf, ns]) { x.start(e); x.stop(e + 2.1); }
+  for (const x of [o1, o2, lf, ns]) { x.start(e); x.stop(e + 3.1); }
 }
 function sfx(k) {
   if (!AC || muted) return; const t = AC.currentTime;
@@ -631,7 +631,7 @@ function killEnemy(e, ang, how) {
   if (e.t.boss) setMsg('¡EL REY CAYÓ!', 2);
   checkCleared();
 }
-function checkCleared() { if (!cleared && !lvl.boss && allEnemies().every(q => q.dead && !(q.reviveT > 0))) { cleared = true; setMsg('¡ZONA LIMPIA! VOLVÉ AL AUTO', 3.5); sfx('win'); } }
+function checkCleared() { if (!cleared && !lvl.boss && allEnemies().every(q => q.dead && !(q.reviveT > 0))) { cleared = true; setMsg('¡ZONA LIMPIA! VOLVÉ AL AUTO', 5.5); sfx('win'); } }
 function damageEnemy(e, n, ang, how) {
   if (!targetable(e)) return;
   if (e.invuln > 0) { e.hurt = .05; spark(e.x, e.y); return; }
