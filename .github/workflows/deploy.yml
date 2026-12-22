@@ -14,12 +14,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # El sitio conecta los juegos a las cuentas y al ranking online (conectar.js). Se usa su misma receta
+      # para que lo que sube este repo quede igual que lo que arma el deploy del sitio.
+      - uses: actions/checkout@v4
+        with:
+          repository: srholisco/tgponeleonda-sitio
+          path: sitio
       - name: Armar carpeta del juego
         run: |
-          mkdir -p dist/juegos/francis-y-los-chuchos
-          cp index.html style.css game.js levels.js modlevels.js mods.js dog_logo.png dist/juegos/francis-y-los-chuchos/
+          G=sitio/public/juegos/francis-y-los-chuchos
+          mkdir -p $G
+          cp index.html style.css game.js levels.js modlevels.js mods.js dog_logo.png $G/
           # evita que el navegador/CDN sirva versiones viejas: cada deploy usa una URL distinta
-          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"modlevels.js\"#src=\"modlevels.js?v=${GITHUB_SHA::8}\"#; s#src=\"mods.js\"#src=\"mods.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" dist/juegos/francis-y-los-chuchos/index.html
+          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"modlevels.js\"#src=\"modlevels.js?v=${GITHUB_SHA::8}\"#; s#src=\"mods.js\"#src=\"mods.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" $G/index.html
+          node sitio/.github/scripts/conectar.js sitio/public
+          mkdir -p dist/juegos
+          cp -r $G dist/juegos/
       - name: Subir a Neocities
         uses: bcomnes/deploy-to-neocities@v3
         with:
