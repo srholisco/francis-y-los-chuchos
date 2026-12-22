@@ -79,7 +79,7 @@ Object.assign(W, MODW); Object.assign(PICK, MODPICK); Object.assign(ETYPE, MODET
 const STAGES = ['ESTADIO 1 — LOS PITBULLS', 'ESTADIO 2 — LOS DÓBERMAN'];
 
 /* ---------- audio ---------- */
-let AC = null, master = null, musicGain = null, sfxGain = null, muted = false, noiseBuf = null, musicStep = 0, musicNext = 0, musicTimer = null, musicRoot = 0;
+let AC = null, master = null, musicGain = null, sfxGain = null, muted = false, noiseBuf = null, musicStep = 0, musicNext = 0, musicTimer = null, musicRoot = 0, darkF = null, darkK = 1, darkOn = false;
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
@@ -87,7 +87,7 @@ function initAudio() {
     master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination);
     musicGain = AC.createGain(); musicGain.gain.value = save.settings.music / 100;
     eqF = EQ_BANDS.map((b, i) => { const f = AC.createBiquadFilter(); f.type = b.t; f.frequency.value = b.f; if (b.t === 'peaking') f.Q.value = 1; f.gain.value = save.settings.eq[i]; return f; });
-    musicGain.connect(eqF[0]); eqF.forEach((f, i) => f.connect(eqF[i + 1] || master));
+    darkF = AC.createBiquadFilter(); darkF.type = 'lowpass'; darkF.frequency.value = 22000; darkF.Q.value = .8; musicGain.connect(darkF); darkF.connect(eqF[0]); eqF.forEach((f, i) => f.connect(eqF[i + 1] || master));
     sfxGain = AC.createGain(); sfxGain.gain.value = save.settings.sfx / 100; sfxGain.connect(master);
     pmus = AC.createGain(); pmus.gain.value = .6; pmus.connect(musicGain);
     distCurve = new Float32Array(256); for (let i = 0; i < 256; i++) distCurve[i] = Math.tanh((i / 128 - 1) * 4);
@@ -206,11 +206,19 @@ function playFrancis(n, t) { // el tema original (124 BPM), ahora con tonalidad,
   if (S.dens >= 2 && st % 2 === 0) tone(NOTE(roots + 24 + arp[((st / 2) + off) % 8]), t, .1, 'square', .05, undefined, musicGain);
   else if (S.dens >= 4 && st % 2 === 1) tone(NOTE(roots + 36 + arp[(((st - 1) / 2) + off + 3) % 8]), t, .07, 'square', .025, undefined, musicGain);
 }
+/* zona limpia: la música se vuelve más lenta y tétrica (zumbido grave con tritono, campanitas desafinadas, viento y todo más opaco) */
+function darkLayer(n, t) {
+  const S = save.settings, r = 36 + (musicRoot || 0) + (S.key || 0), amt = clamp((1 - darkK) / .12, 0, 1), beat = 60 / (S.bpm * darkK);
+  if (n % 32 === 0) { pnote(t, mtof(r - 12), beat * 7.5, 'sine', .17 * amt, { atk: 1.2 }); pnote(t, mtof(r), beat * 7.5, 'sawtooth', .035 * amt, { lp: 240, atk: 1.5, det: -14 }); pnote(t, mtof(r + 6), beat * 7.5, 'sine', .06 * amt, { atk: 2, det: 9 }); }
+  if (n % 16 === 8 && Math.random() < .6) pnote(t, mtof(r + 36 + [0, 1, 6, 8, 13][Math.floor(Math.random() * 5)]), 1.8, 'sine', .04 * amt, { atk: .01, det: -20, vib: 1 });
+  if (n % 16 === 4 && Math.random() < .4) pnoise(t, 1, .05 * amt, 'bandpass', 500 + Math.random() * 500);
+}
 function playStep(n, t) {
   if (muted) return;
   const S = save.settings;
+  if (darkK < .97) darkLayer(n, t);
   if (S.genre === 'francis' || !GEN[S.genre]) return playFrancis(n, t);
-  const g = GEN[S.genre], beat = 60 / S.bpm, sd = beat / 4, pos = n % 16, bar = Math.floor(n / 16), b8 = bar % 8, deg = mus.prog[bar % 4];
+  const g = GEN[S.genre], beat = 60 / (S.bpm * darkK), sd = beat / 4, pos = n % 16, bar = Math.floor(n / 16), b8 = bar % 8, deg = mus.prog[bar % 4];
   if (pos === 0 && b8 === 0 && bar > 0) { mus.mseed++; genMel(); }
   const bassM = dm(deg) - 12, ch3 = chordN(deg, 3), ch4 = chordN(deg, 4), mel = mus.mel.get(b8 * 16 + pos), mf = mel ? mtof(dm(mel.deg) + 12) : 0;
   switch (S.genre) {
@@ -255,7 +263,10 @@ function playStep(n, t) {
 function swingShift(n, beat) { const g = save.settings.genre, pos = n % 16; if (g === 'jazz' && pos % 4 === 2) return beat * .1667; if (g === 'hiphop' && pos % 2 === 1) return beat * .04; return 0; }
 function musicTick() {
   if (!AC || !musicOn || AC.state !== 'running') return;
-  const beat = 60 / save.settings.bpm; if (musicNext < AC.currentTime - .3) musicNext = AC.currentTime + .05;
+  const wantDark = cleared && (state === 'play' || state === 'pause' || state === 'dead' || state === 'dialogue');
+  darkK += ((wantDark ? .87 : 1) - darkK) * .03;
+  if (wantDark !== darkOn) { darkOn = wantDark; darkF.frequency.setTargetAtTime(wantDark ? 1900 : 22000, AC.currentTime, 1.2); }
+  const beat = 60 / (save.settings.bpm * darkK); if (musicNext < AC.currentTime - .3) musicNext = AC.currentTime + .05;
   while (musicNext < AC.currentTime + .25) {
     const n = musicStep; if (n % 4 === 0) { mus.beats.push({ t: musicNext, d: beat }); if (mus.beats.length > 8) mus.beats.shift(); }
     playStep(n, musicNext + swingShift(n, beat)); musicNext += beat / 4; musicStep++;
@@ -319,45 +330,47 @@ function drawWeapon(g, k, t) { // mirando a +x, origen en la mano
   else if (k === 'grenade') { g.fillStyle = '#3f6b2a'; g.beginPath(); g.arc(3, 0, 3.6, 0, 7); g.fill(); g.fillStyle = '#5d8f3f'; g.fillRect(1, -2.6, 2, 1.4); g.fillStyle = '#bbb'; g.fillRect(2.4, -5, 1.6, 2); g.fillRect(3, -5.4, 3, .8); }
   g.restore();
 }
+const deadTone = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) return c; const n = parseInt(m[1], 16), f = (v, t) => Math.round(v * .5 + t * .5); return '#' + [f(n >> 16, 40), f(n >> 8 & 255, 38), f(n & 255, 46)].map(v => v.toString(16).padStart(2, '0')).join(''); }; // cadáver: los colores propios del diseño, apagados
 function drawDog(g, o) {
+  const D = c => o.dead ? deadTone(c) : c;
   // o: x,y,ang,fur,fur2,beard,hood,collar,walk,dead,boss,scale,bandana,hurt
   g.save(); g.translate(Math.round(o.x), Math.round(o.y)); g.rotate(o.ang); const sc = o.scale || 1; g.scale(sc, sc);
   const w = Math.sin(o.walk || 0);
   // sombra
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(1, 2, 11, 8, 0, 0, 7); g.fill();
   // patas
-  g.fillStyle = o.dead ? '#444' : (o.hood ? '#5c7d12' : o.fur2);
+  g.fillStyle = D(o.hood ? '#5c7d12' : o.fur2);
   if (!o.dead) { g.fillRect(3 + w * 2.5, -7.5, 4, 3); g.fillRect(3 - w * 2.5, 4.5, 4, 3); g.fillRect(-7 - w * 2.5, -7.5, 4, 3); g.fillRect(-7 + w * 2.5, 4.5, 4, 3); }
   else { g.fillRect(4, -8, 4, 3); g.fillRect(3, 5, 4, 3); g.fillRect(-8, -7, 4, 3); g.fillRect(-7, 5, 4, 3); }
   // cola
-  g.strokeStyle = o.dead ? '#444' : o.fur; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-8, 0); g.lineTo(-12, Math.sin((o.walk || 0) * 1.5) * 2.5); g.stroke();
+  g.strokeStyle = D(o.fur); g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-8, 0); g.lineTo(-12, Math.sin((o.walk || 0) * 1.5) * 2.5); g.stroke();
   // cuerpo
-  const body = o.dead ? '#3b3b42' : (o.hood ? '#8fd11a' : (o.body || o.fur));
+  const body = D(o.hood ? '#8fd11a' : (o.body || o.fur));
   g.fillStyle = body; g.beginPath(); g.ellipse(-1, 0, 9.5, 7, 0, 0, 7); g.fill();
   if (o.hood) { // buzo verde: capucha y bolsillo
-    g.fillStyle = '#6fa512'; g.beginPath(); g.ellipse(3.5, 0, 3.2, 7, 0, 0, 7); g.fill();
-    g.fillStyle = '#a6e84a'; g.fillRect(-7, -1, 8, 2); g.fillStyle = '#5c8710'; g.fillRect(-9, -.6, 3, 1.2);
-  } else if (!o.dead) { g.fillStyle = o.fur2; g.fillRect(-6, -3, 3, 1.4); g.fillRect(-2, 1.6, 4, 1.4); g.fillRect(-7, 2, 2, 1.2); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-3, -4.5, 5, 1.2); }
-  if (o.bandana && !o.dead) { g.fillStyle = o.bandana; g.fillRect(3, -6.5, 3, 13); }
-  if (o.collar) { g.fillStyle = '#e0243f'; g.fillRect(4.5, -5.2, 2.2, 10.4); g.fillStyle = '#ffe14d'; g.fillRect(5, 4.6, 1.8, 1.8); }
-  if (o.boss) { g.fillStyle = '#ffd34a'; g.fillRect(3.5, -5.5, 1.8, 11); g.fillRect(2.5, -1, 2, 2); }
+    g.fillStyle = D('#6fa512'); g.beginPath(); g.ellipse(3.5, 0, 3.2, 7, 0, 0, 7); g.fill();
+    g.fillStyle = D('#a6e84a'); g.fillRect(-7, -1, 8, 2); g.fillStyle = D('#5c8710'); g.fillRect(-9, -.6, 3, 1.2);
+  } else { g.fillStyle = D(o.fur2); g.fillRect(-6, -3, 3, 1.4); g.fillRect(-2, 1.6, 4, 1.4); g.fillRect(-7, 2, 2, 1.2); g.fillStyle = o.dead ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.18)'; g.fillRect(-3, -4.5, 5, 1.2); }
+  if (o.bandana) { g.fillStyle = D(o.bandana); g.fillRect(3, -6.5, 3, 13); }
+  if (o.collar) { g.fillStyle = D('#e0243f'); g.fillRect(4.5, -5.2, 2.2, 10.4); g.fillStyle = D('#ffe14d'); g.fillRect(5, 4.6, 1.8, 1.8); }
+  if (o.boss) { g.fillStyle = D('#ffd34a'); g.fillRect(3.5, -5.5, 1.8, 11); g.fillRect(2.5, -1, 2, 2); }
   // cabeza
-  g.fillStyle = o.dead ? '#3b3b42' : (o.hood ? '#6fa512' : o.fur); g.beginPath(); g.arc(8, 0, 5.4, 0, 7); g.fill();
+  g.fillStyle = D(o.hood ? '#6fa512' : o.fur); g.beginPath(); g.arc(8, 0, 5.4, 0, 7); g.fill();
   // orejas
-  g.fillStyle = o.dead ? '#2c2c33' : (o.hood ? '#6fa512' : o.fur2);
-  if (o.hood) { g.beginPath(); g.arc(7, 0, 6.4, 0, 7); g.fill(); g.fillStyle = o.fur; g.beginPath(); g.arc(8.5, 0, 5, 0, 7); g.fill(); g.fillStyle = o.fur2; }
+  g.fillStyle = D(o.hood ? '#6fa512' : o.fur2);
+  if (o.hood) { g.beginPath(); g.arc(7, 0, 6.4, 0, 7); g.fill(); g.fillStyle = D(o.fur); g.beginPath(); g.arc(8.5, 0, 5, 0, 7); g.fill(); g.fillStyle = D(o.fur2); }
   g.beginPath(); g.moveTo(5, -4); g.lineTo(10, -8.8); g.lineTo(9.5, -3.6); g.fill(); g.beginPath(); g.moveTo(5, 4); g.lineTo(10, 8.8); g.lineTo(9.5, 3.6); g.fill();
   // hocico / barba
-  g.fillStyle = o.dead ? '#8a8a8a' : (o.beard || '#d8d4c8'); g.beginPath(); g.ellipse(12, 0, 4.4, 3.6, 0, 0, 7); g.fill();
+  g.fillStyle = D(o.beard || '#d8d4c8'); g.beginPath(); g.ellipse(12, 0, 4.4, 3.6, 0, 0, 7); g.fill();
   g.fillStyle = '#0a0a0c'; g.fillRect(14.6, -1.4, 2.4, 2.8);
   // cejas y ojos
-  if (o.dead) { g.strokeStyle = '#000'; g.lineWidth = .9; g.beginPath(); g.moveTo(8.5, -3.8); g.lineTo(10.4, -2); g.moveTo(10.4, -3.8); g.lineTo(8.5, -2); g.moveTo(8.5, 2); g.lineTo(10.4, 3.8); g.moveTo(10.4, 2); g.lineTo(8.5, 3.8); g.stroke(); }
+  if (o.dead) { g.strokeStyle = '#000'; g.lineWidth = .9; g.beginPath(); g.moveTo(8.5, -3.8); g.lineTo(10.4, -2); g.moveTo(10.4, -3.8); g.lineTo(8.5, -2); g.moveTo(8.5, 2); g.lineTo(10.4, 3.8); g.moveTo(10.4, 2); g.lineTo(8.5, 3.8); g.stroke(); g.fillStyle = '#9c4a5e'; g.fillRect(14.2, 1.6, 3.4, 1.7); }
   else {
     g.fillStyle = o.browC || '#cfcfd6'; g.fillRect(9, -4.6, 3.4, 1.2); g.fillRect(9, 3.4, 3.4, 1.2);
     if (o.boss) { g.fillStyle = '#000'; g.fillRect(8.5, -4, 3, 8); g.fillStyle = '#7ef'; g.fillRect(9.2, -3.4, 1, 2); }
     else { g.fillStyle = '#fff'; g.fillRect(9.6, -3.2, 1.4, 1.4); g.fillRect(9.6, 1.8, 1.4, 1.4); }
   }
-  if (o.deco && !o.dead) modDecoDraw(g, o);
+  if (o.deco) { const ga = g.globalAlpha; if (o.dead) g.globalAlpha = ga * .5; modDecoDraw(g, o); g.globalAlpha = ga; }
   if (o.hurt && !o.dead) { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-1, 0, 9.5, 7, 0, 0, 7); g.fill(); g.beginPath(); g.arc(8, 0, 5.4, 0, 7); g.fill(); }
   g.restore();
 }
@@ -1204,14 +1217,204 @@ const SR_SCENE = [
   ['CHOCO', 'Jefa, ya tenemos la dirección. Vamos por los Dóberman.'],
 ];
 let dlg = null;
+/* ---------- retratos frontales (pixel art) en los diálogos ---------- */
+const hexRGB = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); const n = m ? parseInt(m[1], 16) : 0x808080; return [n >> 16, n >> 8 & 255, n & 255]; };
+const mixHex = (c, t, k) => { const a = hexRGB(c), b = hexRGB(t); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+const shd = (c, k) => mixHex(c, '#000000', k), lit = (c, k) => mixHex(c, '#ffffff', k);
+const PX = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+function pBlob(g, cx, cy, rx, ry, c) { for (let y = -ry; y <= ry; y++) { const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry + .0001)))); PX(g, cx - w, cy + y, w * 2, 1, c); } }
+function pRound(g, x0, y0, x1, y1, c) { PX(g, x0 + 1, y0, x1 - x0 - 1, 1, c); PX(g, x0, y0 + 1, x1 - x0 + 1, y1 - y0 - 1, c); PX(g, x0 + 1, y1, x1 - x0 - 1, 1, c); }
+function pCircle(g, r, c) { for (let y = 0; y < 64; y++) { const dy = y + .5 - 32; if (Math.abs(dy) < r) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); PX(g, 32 - w, y, w * 2, 1, c); } } }
+const PORT_OUT = '#0b0510';
+const FRONT = {
+  'SR. PITBULL': { fur: '#2d2a35', fur2: '#1c1a22', snout: '#e9dfcf', scarf: '#e8472b', ears: 'rose', brow: 'angry', chain: true, wide: true, scar: true },
+  'CHOCO': { fur: '#8a5530', fur2: '#5a3318', snout: '#e8c9a0', scarf: '#19e3ff', ears: 'floppy', brow: 'kind', blaze: true, tongue: true },
+  'ROCKY': { fur: '#8a8f99', fur2: '#5a5f69', snout: '#d8d4c8', scarf: '#ffe14d', ears: 'rose', brow: 'angry', torn: true, scar: true, wide: true },
+  'FIDEO': { fur: '#f2efe6', fur2: '#cfc9b8', snout: '#ffffff', scarf: '#ff2d95', ears: 'floppy', brow: 'kind', tuft: true, fluff: true },
+  'ARCHIMAGO': { fur: '#3a2b5a', fur2: '#241a3d', snout: '#ece3ff', scarf: '#8b6cff', ears: 'pointy', brow: 'angry', hat: 'wizard', eye: '#c08bff', beard: true, sparkle: true },
+  'TIBURÓN PITBULL': { fur: '#6f8aa0', fur2: '#46607a', snout: '#e8eef2', scarf: '#ff6b2d', ears: 'rose', brow: 'angry', hat: 'fin', teeth: true, gills: true, wide: true },
+  'DEMONIO JEFE': { fur: '#a3152a', fur2: '#6a0c1a', snout: '#ff9a6a', scarf: '#ffb347', ears: 'pointy', brow: 'angry', hat: 'horns', eye: '#ffd34a', fire: true, wide: true },
+};
+const frontOf = name => FRONT[name] || (lvl && lvl.scene && lvl.scene.name === name ? { fur: lvl.scene.fur, fur2: lvl.scene.fur2, snout: lvl.scene.beard, scarf: lvl.scene.bandana, ears: 'rose', brow: 'angry' } : { fur: '#7d7886', fur2: '#55525a', snout: '#e0dccf', scarf: '#aaaaaa', ears: 'rose', brow: 'kind' });
+function pHat(g, kind, by, t) {
+  if (kind === 'wizard' || kind === 'archmage') {
+    const hc = kind === 'archmage' ? '#f1e6c4' : '#5b2a86', tr = '#ffd34a';
+    PX(g, 11, 12 + by, 42, 5, PORT_OUT); PX(g, 12, 13 + by, 40, 3, shd(hc, .15)); PX(g, 12, 13 + by, 40, 1, lit(hc, .15));
+    for (let i = 0; i < 12; i++) { const w = Math.max(3, 28 - i * 2), x = 32 - (w >> 1) + (i >> 2); PX(g, x - 1, 12 - i + by, w + 2, 1, PORT_OUT); }
+    for (let i = 0; i < 12; i++) { const w = Math.max(3, 28 - i * 2), x = 32 - (w >> 1) + (i >> 2); PX(g, x, 12 - i + by, w, 1, hc); PX(g, x + w - 3, 12 - i + by, 3, 1, shd(hc, .22)); }
+    PX(g, 19, 10 + by, 26, 2, tr); PX(g, 29, 5 + by, 2, 2, '#ffe14d'); PX(g, 24, 8 + by, 1, 1, '#ffe14d'); PX(g, 37, 7 + by, 1, 1, '#ffe14d');
+  } else if (kind === 'fisher') {
+    for (const [x0, x1, y] of [[24, 40, 6], [22, 42, 7], [20, 44, 8], [19, 45, 9], [18, 46, 10], [17, 47, 11], [16, 48, 12]]) { PX(g, x0 - 1, y + by, x1 - x0 + 3, 1, PORT_OUT); PX(g, x0, y + by, x1 - x0 + 1, 1, '#ffcf1f'); }
+    PX(g, 9, 13 + by, 46, 4, PORT_OUT); PX(g, 10, 13 + by, 44, 3, '#d9a800'); PX(g, 10, 13 + by, 44, 1, '#ffe170'); PX(g, 18, 11 + by, 28, 2, '#2b6fb0');
+  } else if (kind === 'captain') {
+    PX(g, 8, 8 + by, 48, 9, PORT_OUT); PX(g, 9, 11 + by, 46, 4, '#16161c'); PX(g, 9, 9 + by, 7, 4, '#16161c'); PX(g, 48, 9 + by, 7, 4, '#16161c'); PX(g, 20, 5 + by, 24, 8, '#16161c'); PX(g, 9, 15 + by, 46, 1, '#ffd34a'); PX(g, 31, 8 + by, 2, 2, '#f4f1e0'); PX(g, 30, 10 + by, 4, 1, '#f4f1e0');
+  } else if (kind === 'devil' || kind === 'horns') {
+    const big = kind === 'horns', c = big ? '#f4e3c0' : '#c4271f';
+    for (const s of [0, 1]) { const X = x => s ? 63 - x : x;
+      const rows = big ? [[14, 13, 7], [13, 10, 6], [11, 7, 5], [9, 4, 4], [8, 1, 3]] : [[17, 12, 4], [16, 9, 3], [15, 6, 3], [15, 4, 2]];
+      for (const [x, y, w] of rows) { const xx = s ? X(x) - w + 1 : x; PX(g, xx - 1, y + by - 1, w + 2, 3, PORT_OUT); }
+      for (const [x, y, w] of rows) { const xx = s ? X(x) - w + 1 : x; PX(g, xx, y + by, w, 2, c); PX(g, xx, y + by, 1, 2, lit(c, .35)); } }
+    if (big) { for (let k = 0; k < 7; k++) { const fl = Math.sin(t * 9 + k * 1.9); PX(g, 12 + k * 6, 1 + by + (fl > 0 ? 0 : 1) - (k % 2) * 2, 2, 3 + (fl > .3 ? 2 : 0), fl > .2 ? '#ffd34a' : '#ff6a2d'); } }
+  } else if (kind === 'fin') {
+    for (let i = 0; i < 13; i++) { const x0 = 27 + (i >> 1), x1 = 41 - Math.floor(i * .95); PX(g, x0 - 1, 13 - i + by, x1 - x0 + 3, 1, PORT_OUT); }
+    for (let i = 0; i < 13; i++) { const x0 = 27 + (i >> 1), x1 = 41 - Math.floor(i * .95); PX(g, x0, 13 - i + by, x1 - x0 + 1, 1, '#5a7690'); PX(g, x0, 13 - i + by, 2, 1, '#8fb0c8'); }
+  }
+}
+/* fondo tipo mirilla: círculo oscuro con tinte, luz arriba y líneas de barrido */
+function pBackdrop(g, tint, t) {
+  pCircle(g, 31.5, tint); pCircle(g, 30.5, shd(tint, .78));
+  PX(g, 5, 18, 8, 28, shd(tint, .9)); PX(g, 51, 18, 8, 28, shd(tint, .9)); PX(g, 13, 20, 1, 24, shd(tint, .6)); PX(g, 50, 20, 1, 24, shd(tint, .6));
+  for (let y = 0; y < 64; y += 2) PX(g, 0, y, 64, 1, 'rgba(0,0,0,.18)');
+}
+/* ----- Francis: cachorra schnauzer negra con campera, collar de pinches y cigarrillo ----- */
+const FR = { ph: 'rest', pt: 0, wait: 1.2, hp: 0, inh: 0, bl: 0, nb: 2, sm: [], acc: 0, last: 0, t: 0 };
+function frStep(dt, talking) {
+  FR.t += dt; FR.bl -= dt; FR.nb -= dt; if (FR.nb <= 0) { FR.bl = .13; FR.nb = 2 + Math.random() * 3; }
+  FR.pt += dt;
+  if (talking && (FR.ph === 'raise' || FR.ph === 'hold')) { FR.ph = 'lower'; FR.pt = 0; if (FR.inh > .5) frExhale(); }
+  if (FR.ph === 'rest') { if (talking) FR.wait = Math.max(FR.wait, .9); else { FR.wait -= dt; if (FR.wait <= 0) { FR.ph = 'raise'; FR.pt = 0; } } }
+  else if (FR.ph === 'raise') { FR.hp = Math.min(1, FR.pt / .5); if (FR.pt >= .5) { FR.ph = 'hold'; FR.pt = 0; } }
+  else if (FR.ph === 'hold') { FR.inh = Math.min(1, FR.pt / .8); if (FR.pt >= 1.1) { FR.ph = 'lower'; FR.pt = 0; frExhale(); } }
+  else if (FR.ph === 'lower') { FR.hp = Math.max(0, 1 - FR.pt / .5); FR.inh = Math.max(0, FR.inh - dt * 2); if (FR.pt >= .5) { FR.ph = 'rest'; FR.wait = 1.6 + Math.random() * .8; FR.inh = 0; } }
+  FR.acc += dt; const tip = frTip();
+  while (FR.acc > .16) { FR.acc -= .16; FR.sm.push({ x: tip.x - 1, y: tip.y - 2, vx: (Math.random() - .5) * 2, vy: -7 - Math.random() * 3, a: 0, life: 2.6, s: 2, w: Math.random() * 6 }); }
+  if (FR.puff > 0) { FR.puff -= dt; if (Math.random() < dt * 40) FR.sm.push({ x: 30 + Math.random() * 5, y: 40, vx: (Math.random() - .5) * 10, vy: -8 - Math.random() * 7, a: 0, life: 2.2, s: 3, w: Math.random() * 6 }); }
+  for (const p of FR.sm) { p.a += dt; p.x += (p.vx + Math.sin(p.a * 3 + p.w) * 2.2) * dt; p.y += p.vy * dt; p.vy *= .995; }
+  FR.sm = FR.sm.filter(p => p.a < p.life);
+}
+function frExhale() { FR.puff = 1.1; }
+function frHand() { const e = FR.hp * FR.hp * (3 - 2 * FR.hp); return { x: 12 + e * 9, y: 43 - e * 4 }; }
+function frTip() { const h = frHand(); return { x: h.x - 7, y: h.y - 1 }; }
+function drawFrancisFront(g, talking, mouth) {
+  const sk = skinOpts(curSkin()), fur = sk.fur, fur2 = sk.fur2, beard = sk.beard || '#dcd8cc', t = FR.t;
+  const by = (Math.sin(t * 2.2) > .35 ? 1 : 0) + (talking && Math.sin(t * 13) > .2 ? 1 : 0);
+  const jac = sk.hood ? '#8fd11a' : (sk.body || '#17171f'), jacD = shd(jac, .35);
+  const closed = FR.bl > 0 || FR.ph === 'hold';
+  pBackdrop(g, '#14564c', t);
+  // campera
+  for (let y = 46; y < 64; y++) { const hw = 13 + Math.round((y - 46) * 1.8); PX(g, 32 - hw - 1, y + by, hw * 2 + 2, 1, PORT_OUT); }
+  for (let y = 46; y < 64; y++) { const hw = 13 + Math.round((y - 46) * 1.8); PX(g, 32 - hw, y + by, hw * 2, 1, jac); PX(g, 32 + (hw >> 1), y + by, hw - (hw >> 1), 1, jacD); PX(g, 32 - hw, y + by, 2, 1, lit(jac, .18)); }
+  PX(g, 32, 50 + by, 1, 14, shd(jac, .6)); PX(g, 31, 56 + by, 3, 2, '#c9ced6');
+  if (sk.hood) { PX(g, 18, 44 + by, 28, 4, shd(jac, .15)); }
+  // cuello y collar de pinches
+  PX(g, 24, 41 + by, 16, 5, fur);
+  const cc = sk.collar ? '#e0243f' : '#2b1c12'; PX(g, 21, 43 + by, 22, 5, PORT_OUT); PX(g, 22, 44 + by, 20, 3, cc); PX(g, 22, 44 + by, 20, 1, lit(cc, .25));
+  for (const x of [24, 28, 32, 36, 40]) { PX(g, x, 44 + by, 1, 4, '#e7efd9'); PX(g, x - 1, 45 + by, 3, 2, '#bcd0a8'); PX(g, x, 45 + by, 1, 2, '#ffffff'); PX(g, x, 48 + by, 1, 1, '#8aa07a'); }
+  // orejas recortadas
+  if (!sk.deco || ['diver'].includes(sk.deco)) for (const x0 of [15, 41]) { PX(g, x0 - 1, 3 + by, 10, 12, PORT_OUT); PX(g, x0, 4 + by, 8, 11, fur); PX(g, x0 + 3, 4 + by, 2, 2, PORT_OUT); PX(g, x0 + (x0 < 30 ? 1 : 5), 6 + by, 2, 8, fur2); }
+  // cabeza cuadrada
+  pRound(g, 15, 11 + by, 48, 43 + by, PORT_OUT); pRound(g, 16, 12 + by, 47, 42 + by, fur);
+  PX(g, 16, 14 + by, 2, 26, fur2); PX(g, 44, 14 + by, 3, 26, shd(fur, .25)); PX(g, 24, 12 + by, 16, 1, fur2);
+  // cejas tupidas y ojos entrecerrados
+  for (const ex of [20, 35]) {
+    PX(g, ex, 20 + by, 10, 3, fur2); PX(g, ex + (ex < 30 ? 0 : 1), 19 + by, 9, 1, lit(fur2, .2)); PX(g, ex + (ex < 30 ? -1 : 10), 21 + by, 1, 3, fur2); PX(g, ex + 2, 23 + by, 1, 1, fur2); PX(g, ex + 6, 23 + by, 1, 1, fur2);
+    if (closed) { PX(g, ex + 1, 27 + by, 8, 1, PORT_OUT); PX(g, ex + 1, 28 + by, 8, 1, shd(fur, .2)); }
+    else { PX(g, ex + 1, 24 + by, 8, 6, PORT_OUT); PX(g, ex + 1, 26 + by, 8, 3, '#eef2e4'); PX(g, ex + (ex < 30 ? 4 : 3), 26 + by, 3, 3, '#1a1a22'); PX(g, ex + (ex < 30 ? 4 : 3), 26 + by, 1, 1, '#ffffff'); PX(g, ex + 1, 24 + by, 8, 2, fur); PX(g, ex + 1, 26 + by, 8, 1, shd(fur, .35)); PX(g, ex + 1, 27 + by, 1, 2, '#d98a8a'); PX(g, ex + 8, 27 + by, 1, 2, '#d98a8a'); PX(g, ex + 1, 29 + by, 8, 1, shd(fur, .3)); }
+  }
+  // hocico claro
+  const puff = Math.round(FR.inh * 2);
+  pBlob(g, 32, 37 + by, 12 + puff, 9, PORT_OUT); pBlob(g, 32, 37 + by, 11 + puff, 8, beard); pBlob(g, 32, 40 + by, 10 + puff, 5, shd(beard, .12)); PX(g, 23 - puff, 33 + by, 2, 5, lit(beard, .25));
+  // nariz
+  PX(g, 30, 30 + by, 5, 1, PORT_OUT); PX(g, 29, 31 + by, 7, 2, PORT_OUT); PX(g, 30, 33 + by, 5, 1, PORT_OUT); PX(g, 30, 31 + by, 2, 1, '#555a66');
+  // boca con colmillos
+  const m = FR.ph === 'hold' ? 1 : mouth, my = 36 + by;
+  PX(g, 25, my, 15, m + 2, '#220810'); PX(g, 25, my + m + 1, 15, 1, '#220810');
+  if (m >= 2) PX(g, 30, my + m - 1, 6, 2, '#d9566f');
+  for (let x = 25; x < 40; x += 3) { PX(g, x, my, 2, 1 + (x === 25 || x === 37 ? 2 : 0), '#f4f1e0'); PX(g, x, my + m + 1 - (x === 28 || x === 34 ? 1 : 0), 2, 1 + (x === 28 || x === 34 ? 1 : 0), '#f4f1e0'); }
+  // humo de la boca y del cigarrillo
+  const hand = frHand(), tip = frTip();
+  // antebrazo + mano + cigarrillo
+  const hx = Math.round(hand.x), hy = Math.round(hand.y) + by;
+  for (let y = hy; y < 64; y++) { const k = (y - hy) / Math.max(1, 63 - hy), x = Math.round(hx + (3 - hx) * k * .9); PX(g, x - 3, y, 10, 1, PORT_OUT); }
+  for (let y = hy; y < 64; y++) { const k = (y - hy) / Math.max(1, 63 - hy), x = Math.round(hx + (3 - hx) * k * .9); PX(g, x - 2, y, 8, 1, jac); PX(g, x + 3, y, 3, 1, jacD); }
+  const cy = hy - 1, fx = hx + 6;
+  PX(g, hx - 7, cy, 14, 2, PORT_OUT); PX(g, hx - 6, cy, 12, 1, '#f4f1e0'); PX(g, hx - 6, cy + 1, 12, 1, '#c9c6b8'); PX(g, fx - 2, cy, 3, 2, '#e0a15c');
+  const glow = .5 + FR.inh * .5 + Math.sin(t * 8) * .12; PX(g, hx - 8, cy, 2, 2, glow > .8 ? '#ffd34a' : '#ff5a2a'); PX(g, hx - 7, cy - 1, 1, 1, 'rgba(255,120,40,.5)'); PX(g, hx - 6, cy, 1, 2, '#9a9a9a');
+  pRound(g, hx - 3, hy - 3, hx + 4, hy + 4, PORT_OUT); pRound(g, hx - 2, hy - 2, hx + 3, hy + 3, '#15151c'); PX(g, hx - 2, hy - 2, 6, 1, '#34343f'); PX(g, hx + 1, hy - 1, 1, 4, '#34343f'); PX(g, hx - 1, hy - 1, 1, 3, '#2a2a34');
+  PX(g, hx - 1, cy - 1, 4, 1, '#15151c'); PX(g, hx - 1, cy + 2, 4, 1, '#15151c');
+  // humo
+  for (const p of FR.sm) { const a = Math.max(0, 1 - p.a / p.life) * (p.s > 2 ? .7 : .5), s = p.s + (p.a > 1 ? 1 : 0); PX(g, p.x, p.y, s, s, 'rgba(214,236,230,' + a.toFixed(2) + ')'); }
+  if (sk.deco) pHat(g, { wizard: 'wizard', archmage: 'archmage', fisher: 'fisher', captain: 'captain', devil: 'devil' }[sk.deco], by, t);
+}
+/* ----- el resto del elenco: perros de frente con su paleta ----- */
+function drawFrontDog(g, who, talking, mouth, t) {
+  const c = frontOf(who), by = (Math.sin(t * 2 + who.length) > .4 ? 1 : 0) + (talking && Math.sin(t * 13) > .2 ? 1 : 0), blink = (t * .7 + who.length * .37) % 4 > 3.85;
+  const jac = shd(c.fur2, .35), fur = c.fur, fur2 = c.fur2, hw0 = c.wide ? 19 : 17, m = mouth;
+  pBackdrop(g, shd(c.scarf, .62), t);
+  if (c.fire) for (const s of [0, 1]) for (let k = 0; k < 4; k++) { const fl = Math.sin(t * 8 + k * 2 + s), h = 8 + k * 3 + (fl > 0 ? 3 : 0), x = s ? 52 - k * 2 : 9 + k * 2 - 1, y = 52 - k * 9; PX(g, x, y - h, 3, h, '#ff6a2d'); PX(g, x + 1, y - h + 2, 1, h - 2, '#ffd34a'); }
+  // cuerpo y pañuelo
+  for (let y = 46; y < 64; y++) { const hw = 12 + Math.round((y - 46) * 1.8); PX(g, 32 - hw - 1, y + by, hw * 2 + 2, 1, PORT_OUT); }
+  for (let y = 46; y < 64; y++) { const hw = 12 + Math.round((y - 46) * 1.8); PX(g, 32 - hw, y + by, hw * 2, 1, jac); PX(g, 32 + (hw >> 1), y + by, hw - (hw >> 1), 1, shd(jac, .3)); PX(g, 32 - hw, y + by, 2, 1, lit(jac, .15)); }
+  PX(g, 24, 41 + by, 16, 6, fur);
+  for (let i = 0; i < 8; i++) { PX(g, 22 + i, 44 + by + i, 20 - i * 2, 1, PORT_OUT); PX(g, 23 + i, 44 + by + i, 18 - i * 2, 1, c.scarf); PX(g, 23 + i, 44 + by + i, 2, 1, lit(c.scarf, .35)); }
+  if (c.chain) { for (let i = -9; i <= 9; i++) { const yy = 53 + by + Math.round(i * i / 14); PX(g, 32 + i, yy - 1, 1, 4, PORT_OUT); PX(g, 32 + i, yy, 1, 2, i % 2 ? '#ffd34a' : '#b8860b'); } PX(g, 30, 58 + by, 5, 5, PORT_OUT); PX(g, 31, 59 + by, 3, 3, '#ffe14d'); }
+  // orejas
+  if (c.ears === 'rose') for (const s of [0, 1]) { const x = s ? 41 : 13; pBlob(g, x + 5, 17 + by, 7, 7, PORT_OUT); pBlob(g, x + 5, 17 + by, 6, 6, fur2); pBlob(g, x + 5, 19 + by, 3, 3, shd(fur2, .3));
+    if (c.torn && s) { PX(g, x + 5, 10 + by, 7, 4, shd(shd(c.scarf, .62), .78)); PX(g, x + 6, 14 + by, 5, 1, shd(shd(c.scarf, .62), .78)); PX(g, x + 5, 14 + by, 1, 1, PORT_OUT); } }
+  else if (c.ears === 'floppy') for (const s of [0, 1]) { const x = s ? 50 : 14, fx = c.fluff ? 1 : 0; pBlob(g, x, 31 + by, 7 + fx, 14, PORT_OUT); pBlob(g, x, 31 + by, 6 + fx, 13, fur2); PX(g, x - 3 + (s ? 2 : 0), 24 + by, 2, 12, shd(fur2, .22));
+    if (c.fluff) for (let k = 0; k < 4; k++) PX(g, x - 7 + (s ? 3 : 0) + (k % 2) * 8, 22 + k * 4 + by, 3, 2, lit(fur2, .5)); }
+  else if (c.ears === 'pointy') for (const s of [0, 1]) for (let i = 0; i < 21; i++) { const w = 2 + Math.round(i * .62), L = 7 + Math.floor(i * .28), x = s ? 64 - L - w : L; PX(g, x - 1, 8 + i + by, w + 2, 1, PORT_OUT); PX(g, x, 8 + i + by, w, 1, i > 7 && i < 17 && ((s ? x + w - 1 - 3 : x + 3) > 0) ? fur2 : fur2); if (i > 4 && i < 18) PX(g, s ? x + 1 : x + w - 3, 8 + i + by, 2, 1, shd(c.snout === '#ff9a6a' ? '#ff6a2d' : '#d99ad0', .25)); }
+  // cabeza
+  const hy = 29 + by;
+  pBlob(g, 32, hy, hw0, 17, PORT_OUT); pBlob(g, 32, hy, hw0 - 1, 16, fur); pBlob(g, 32, hy + 6, hw0 - 1, 10, fur); PX(g, 32 - hw0 + 2, 22 + by, 2, 12, lit(fur, .14)); PX(g, 32 + hw0 - 4, 22 + by, 3, 12, shd(fur, .22)); PX(g, 24, 13 + by, 16, 1, lit(fur, .12));
+  if (c.wide) { PX(g, 32 + hw0 - 6, 36 + by, 4, 6, shd(fur, .18)); }
+  if (c.blaze) { PX(g, 30, 14 + by, 4, 14, c.snout); PX(g, 31, 14 + by, 1, 14, lit(c.snout, .3)); PX(g, 38, 30 + by, 5, 3, c.snout); }
+  if (c.tuft) { pBlob(g, 32, 12 + by, 9, 6, PORT_OUT); pBlob(g, 25, 14 + by, 6, 5, PORT_OUT); pBlob(g, 39, 14 + by, 6, 5, PORT_OUT); pBlob(g, 32, 12 + by, 8, 5, lit(fur, .2)); pBlob(g, 25, 14 + by, 5, 4, fur); pBlob(g, 39, 14 + by, 5, 4, fur); PX(g, 29, 9 + by, 3, 1, '#fff'); }
+  if (c.fluff) for (let k = 0; k < 6; k++) { PX(g, 15 + (k % 2) * 1, 24 + k * 3 + by, 2, 2, fur2); PX(g, 47 - (k % 2) * 1, 24 + k * 3 + by, 2, 2, fur2); }
+  if (c.gills) for (const s of [0, 1]) for (let k = 0; k < 3; k++) PX(g, s ? 44 - k : 18 + k, 33 + k * 2 + by, 1, 4, shd(fur, .4));
+  // ojos y cejas
+  const ec = c.eye || '#14141a';
+  for (const s of [0, 1]) { const x = s ? 36 : 23;
+    if (blink) PX(g, x, 27 + by, 5, 1, PORT_OUT);
+    else { PX(g, x - 1, 25 + by, 7, 5, PORT_OUT); PX(g, x, 26 + by, 5, 3, c.eye ? lit(c.eye, .25) : '#f4f1e0'); PX(g, x + (s ? 1 : 2), 26 + by, 2, 3, ec); if (c.eye) { PX(g, x + (s ? 1 : 2), 26 + by, 1, 1, '#fff'); PX(g, x - 1, 24 + by, 7, 1, 'rgba(255,211,74,.35)'); } }
+    const a = c.brow === 'angry';
+    for (let i = 0; i < 7; i++) { const j = s ? 6 - i : i, yy = 22 + (a ? Math.floor(j * .5) : -Math.floor(j * .4) + 2) + (a ? 1 : 0); PX(g, x - 1 + i, yy + by, 1, 2, shd(fur2, .5)); } }
+  if (c.scar) { for (let i = 0; i < 9; i++) PX(g, 38 + (i >> 1), 20 + i + by, 1, 1, '#e8a0a0'); for (let i = 0; i < 3; i++) PX(g, 37 + i * 2, 24 + i * 2 + by, 3, 1, '#c97d7d'); }
+  // hocico, nariz
+  pBlob(g, 32, 38 + by, 12, 8, PORT_OUT); pBlob(g, 32, 38 + by, 11, 7, c.snout); pBlob(g, 32, 41 + by, 10, 4, shd(c.snout, .1)); PX(g, 24, 35 + by, 2, 3, lit(c.snout, .3));
+  PX(g, 28, 31 + by, 9, 4, PORT_OUT); PX(g, 29, 31 + by, 7, 2, '#3a3d48'); PX(g, 30, 31 + by, 3, 1, '#9aa0b0');
+  PX(g, 31, 35 + by, 1, 3, PORT_OUT);
+  for (let k = 0; k < 3; k++) { PX(g, 22 - k, 36 + k * 2 + by, 1, 1, shd(c.snout, .45)); PX(g, 41 + k, 36 + k * 2 + by, 1, 1, shd(c.snout, .45)); }
+  if (c.beard) { for (let y = 43; y < 63; y++) { const q = (y - 43) / 20, hw = Math.max(2, Math.round(12 * (1 - q * .75))); PX(g, 32 - hw - 1, y + by, hw * 2 + 2, 1, PORT_OUT); }
+    for (let y = 43; y < 63; y++) { const q = (y - 43) / 20, hw = Math.max(2, Math.round(12 * (1 - q * .75))); PX(g, 32 - hw, y + by, hw * 2, 1, '#f2eefc'); PX(g, 32 + (hw >> 1), y + by, hw - (hw >> 1), 1, '#cfc6e8'); if (y % 4 === 0) PX(g, 30 - (y % 8 ? 2 : 0), y + by, 1, 3, '#bdb2db'); } }
+  // boca
+  PX(g, 26, 38 + by, 13, m + 1, '#220810'); PX(g, 25, 37 + by, 1, 1, PORT_OUT); PX(g, 39, 37 + by, 1, 1, PORT_OUT);
+  if (m >= 2) PX(g, 29, 38 + by + m - 1, 7, 2, '#d9566f');
+  if (c.tongue && m >= 3) { PX(g, 29, 38 + by + m, 7, 3, PORT_OUT); PX(g, 30, 38 + by + m, 5, 2, '#ff7a9a'); }
+  if (c.teeth) { for (let x = 26; x < 39; x += 2) { PX(g, x, 38 + by, 1, 3, '#f4f1e0'); PX(g, x, 38 + by + m - 1, 1, 3, '#f4f1e0'); } }
+  else { PX(g, 27, 38 + by, 2, 2 + (m > 1 ? 1 : 0), '#f4f1e0'); PX(g, 36, 38 + by, 2, 2 + (m > 1 ? 1 : 0), '#f4f1e0'); if (c.wide) PX(g, 31, 38 + by + m - 1, 3, 2, '#f4f1e0'); }
+  if (c.beard) for (const s of [0, 1]) { for (let i = 0; i < 9; i++) { const x = s ? 33 + i : 31 - i, y = 36 + by + Math.round(i * i / 18); PX(g, x, y - 1, 1, 4, PORT_OUT); PX(g, x, y, 1, 2, '#f2eefc'); } }
+  if (c.hat) pHat(g, c.hat, by, t);
+  if (c.sparkle) for (let k = 0; k < 6; k++) { const ph = (t * .8 + k * .37) % 1, x = 6 + k * 10 + Math.round(Math.sin(k * 7) * 3), y = 8 + (k * 13) % 36, a = (1 - ph * 2).toFixed(2); if (ph < .5) { PX(g, x, y - 1, 1, 3, 'rgba(255,230,120,' + a + ')'); PX(g, x - 1, y, 3, 1, 'rgba(255,230,120,' + a + ')'); } }
+}
+/* ----- bucle de animación del diálogo ----- */
+let portRAF = 0, portR = 'SR. PITBULL', portBuf = null, portMask = null, portLast = 0;
+function portDraw(cv, fn) {
+  if (!portBuf) { portBuf = document.createElement('canvas'); portBuf.width = portBuf.height = 64; }
+  const b = portBuf.getContext('2d'); b.imageSmoothingEnabled = false; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, 64, 64); fn(b);
+  if (!portMask) { portMask = document.createElement('canvas'); portMask.width = portMask.height = 64; pCircle(portMask.getContext('2d'), 31.5, '#000'); }
+  b.globalCompositeOperation = 'destination-in'; b.drawImage(portMask, 0, 0); b.globalCompositeOperation = 'source-over';
+  const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 64, 64); g.drawImage(portBuf, 0, 0);
+}
+function portFrame(now) {
+  if (state !== 'dialogue' || !dlg) { portRAF = 0; return; }
+  const dt = Math.min(.05, (now - portLast) / 1000 || .016); portLast = now;
+  const who = dlg.lines[dlg.i][0], speaking = dlg.pos < dlg.txt.length && /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]/.test(dlg.txt[Math.max(0, dlg.pos - 1)] || 'a');
+  const talkF = who === 'FRANCIS' && dlg.pos < dlg.txt.length, talkR = who !== 'FRANCIS' && dlg.pos < dlg.txt.length, t = now / 1000;
+  const open = (talk, ph) => talk ? 1 + Math.round(Math.abs(Math.sin(t * 17 + ph)) * 3) * (speaking ? 1 : 0) : 1;
+  frStep(dt, talkF);
+  portDraw($('pf'), g => drawFrancisFront(g, talkF, FR.ph === 'hold' ? 1 : (talkF ? 2 + Math.round(Math.abs(Math.sin(t * 17)) * 3) * (speaking ? 1 : 0) : 2)));
+  portDraw($('pp'), g => drawFrontDog(g, portR, talkR, talkR ? 1 + Math.round(Math.abs(Math.sin(t * 15)) * 3) * (speaking ? 1 : 0) : 1, t));
+  portRAF = requestAnimationFrame(portFrame);
+}
 function drawPortraits() {
-  const a = $('pf').getContext('2d'), b = $('pp').getContext('2d'); a.clearRect(0, 0, 120, 90); b.clearRect(0, 0, 120, 90); a.imageSmoothingEnabled = b.imageSmoothingEnabled = false;
-  a.save(); a.scale(3.6, 3.6); drawDog(a, Object.assign(skinOpts(curSkin()), { x: 12.2, y: 12.5, ang: 0, walk: 0 })); a.restore();
-  b.save(); b.scale(3.6, 3.6); const sc = lvl.scene; drawDog(b, { x: 21, y: 12.5, ang: Math.PI, walk: 0, fur: sc ? sc.fur : '#2d2a35', fur2: sc ? sc.fur2 : '#1c1a22', beard: sc ? sc.beard : '#e9dfcf', bandana: sc ? sc.bandana : '#e8472b', boss: true, browC: '#2a1a10' }); b.restore();
+  portR = lvl.scene ? lvl.scene.name : 'SR. PITBULL'; FR.ph = 'rest'; FR.wait = 1.4; FR.hp = 0; FR.inh = 0; FR.sm = []; FR.puff = 0; portLast = performance.now();
+  if (!portRAF) portRAF = requestAnimationFrame(portFrame);
 }
 function showLine() {
   const [who, text] = dlg.lines[dlg.i]; $('dlg-name').textContent = who; dlg.txt = text; dlg.pos = 0; $('dlg-text').textContent = '';
-  $('pf').classList.toggle('dim', who !== 'FRANCIS'); $('pp').classList.toggle('dim', who !== (lvl.scene ? lvl.scene.name : 'SR. PITBULL'));
+  if (who !== 'FRANCIS' && FRONT[who]) portR = who;
+  $('pf').classList.toggle('dim', who !== 'FRANCIS'); $('pp').classList.toggle('dim', who === 'FRANCIS');
   clearTimeout(dlg.timer); const D = dlg, line = dlg.i;
   const step = () => { if (dlg !== D || D.i !== line) return; D.pos++; $('dlg-text').textContent = D.txt.slice(0, D.pos); const ch = D.txt[D.pos - 1]; dlgVoice(who, ch, D.pos, D.txt);
     if (D.pos < D.txt.length) D.timer = setTimeout(step, ',;:'.includes(ch) ? 150 : '.!?…'.includes(ch) ? 300 : 28); };
