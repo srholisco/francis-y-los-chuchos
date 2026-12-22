@@ -114,19 +114,19 @@ function chug(t, dur, f0, f1, rate, vol) {
   o.start(t); l.start(t); o.stop(t + dur); l.stop(t + dur);
 }
 function carStart(t) {
-  noise(t, .14, .4, 220); tone(110, t, .18, 'sine', .5, 38); tone(70, t + .1, .08, 'square', .12, 40); noise(t + .1, .08, .25, 900);
-  chug(t + .55, .95, 50, 60, 13, .3); noise(t + .55, .95, .1, 700);
-  const e = t + 1.65, o1 = AC.createOscillator(), o2 = AC.createOscillator(), lf = AC.createOscillator(), lg = AC.createGain(), g = AC.createGain(), f = AC.createBiquadFilter(), ns = AC.createBufferSource(), nf = AC.createBiquadFilter(), ng = AC.createGain();
-  o1.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = 1200 + 14;
-  for (const o of [o1, o2]) { o.frequency.setValueAtTime(30, e); o.frequency.exponentialRampToValueAtTime(46, e + .14); o.frequency.setValueAtTime(46, e + .14); o.frequency.linearRampToValueAtTime(49, e + 1.1); o.frequency.exponentialRampToValueAtTime(112, e + 2.2); o.frequency.exponentialRampToValueAtTime(74, e + 2.7); o.frequency.exponentialRampToValueAtTime(150, e + 3.6); }
-  f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(300, e); f.frequency.linearRampToValueAtTime(420, e + 1.1); f.frequency.exponentialRampToValueAtTime(1500, e + 2.2); f.frequency.exponentialRampToValueAtTime(900, e + 2.7); f.frequency.exponentialRampToValueAtTime(260, e + 3.9);
-  g.gain.setValueAtTime(.0001, e); g.gain.linearRampToValueAtTime(.3, e + .06); g.gain.setValueAtTime(.22, e + 1.1); g.gain.linearRampToValueAtTime(.36, e + 2.2); g.gain.linearRampToValueAtTime(.26, e + 2.7); g.gain.linearRampToValueAtTime(.34, e + 3.4); g.gain.exponentialRampToValueAtTime(.0001, e + 4.1);
-  lf.frequency.setValueAtTime(11, e); lf.frequency.linearRampToValueAtTime(15, e + 1.1); lf.frequency.exponentialRampToValueAtTime(34, e + 2.2); lf.frequency.exponentialRampToValueAtTime(22, e + 2.7); lf.frequency.exponentialRampToValueAtTime(48, e + 3.6);
-  lg.gain.setValueAtTime(.12, e); lg.gain.linearRampToValueAtTime(.05, e + 1.3); lf.connect(lg); lg.connect(g.gain);
-  ns.buffer = noiseBuf; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 320; ng.gain.setValueAtTime(.0001, e); ng.gain.linearRampToValueAtTime(.12, e + .1); ng.gain.setValueAtTime(.08, e + 1.1); ng.gain.linearRampToValueAtTime(.2, e + 2.2); ng.gain.exponentialRampToValueAtTime(.0001, e + 4.1); ns.connect(nf); nf.connect(ng); ng.connect(sfxGain);
-  o1.connect(f); o2.connect(f); f.connect(g); g.connect(sfxGain);
-  noise(e - .02, .3, .35, 420); tone(140, e, .12, 'square', .12, 60);
-  for (const x of [o1, o2, lf, ns]) { x.start(e); x.stop(e + 4.2); }
+  noise(t, .1, .35, 240); tone(120, t, .12, 'sine', .45, 45); tone(75, t + .06, .06, 'square', .1, 45); // portazo
+  chug(t + .28, .5, 150, 185, 11, .16); chug(t + .28, .5, 52, 62, 11, .22); // burro de arranque
+  const e = t + .8, o1 = AC.createOscillator(), o2 = AC.createOscillator(), lf = AC.createOscillator(), lg = AC.createGain(), g = AC.createGain(), f = AC.createBiquadFilter(), f2 = AC.createBiquadFilter(), ws = AC.createWaveShaper(), ns = AC.createBufferSource(), nf = AC.createBiquadFilter(), ng = AC.createGain();
+  o1.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 1200 + 9;
+  for (const o of [o1, o2]) { o.frequency.setValueAtTime(26, e); o.frequency.exponentialRampToValueAtTime(62, e + .13); o.frequency.exponentialRampToValueAtTime(31, e + .5); o.frequency.setValueAtTime(31, e + .75); o.frequency.exponentialRampToValueAtTime(96, e + 1.3); o.frequency.exponentialRampToValueAtTime(132, e + 1.75); }
+  f.type = 'lowpass'; f.Q.value = 1.5; f.frequency.setValueAtTime(320, e); f.frequency.linearRampToValueAtTime(520, e + .13); f.frequency.linearRampToValueAtTime(380, e + .5); f.frequency.exponentialRampToValueAtTime(1500, e + 1.3); f.frequency.exponentialRampToValueAtTime(700, e + 1.9);
+  f2.type = 'peaking'; f2.frequency.value = 180; f2.Q.value = 1.2; f2.gain.value = 7; ws.curve = distCurve;
+  g.gain.setValueAtTime(.0001, e); g.gain.linearRampToValueAtTime(.3, e + .05); g.gain.linearRampToValueAtTime(.2, e + .5); g.gain.setValueAtTime(.2, e + .75); g.gain.linearRampToValueAtTime(.34, e + 1.3); g.gain.linearRampToValueAtTime(.3, e + 1.7); g.gain.exponentialRampToValueAtTime(.0001, e + 2.05);
+  lf.frequency.setValueAtTime(7, e); lf.frequency.linearRampToValueAtTime(9, e + .75); lg.gain.setValueAtTime(.1, e); lg.gain.linearRampToValueAtTime(.04, e + .75); lg.gain.linearRampToValueAtTime(0, e + 1.3); lf.connect(lg); lg.connect(g.gain);
+  ns.buffer = noiseBuf; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 400; ng.gain.setValueAtTime(.0001, e); ng.gain.linearRampToValueAtTime(.07, e + .1); ng.gain.setValueAtTime(.05, e + .75); ng.gain.linearRampToValueAtTime(.14, e + 1.3); ng.gain.exponentialRampToValueAtTime(.0001, e + 2.05); ns.connect(nf); nf.connect(ng); ng.connect(sfxGain);
+  o1.connect(f); o2.connect(f); f.connect(f2); f2.connect(ws); ws.connect(g); g.connect(sfxGain);
+  noise(e - .02, .2, .3, 420);
+  for (const x of [o1, o2, lf, ns]) { x.start(e); x.stop(e + 2.1); }
 }
 function sfx(k) {
   if (!AC || muted) return; const t = AC.currentTime;
@@ -299,7 +299,7 @@ function playStep(n, t) {
 function swingShift(n, beat) { const g = save.settings.genre, pos = n % 16; if (g === 'jazz' && pos % 4 === 2) return beat * .1667; if (g === 'hiphop' && pos % 2 === 1) return beat * .04; return 0; }
 function musicTick() {
   if (!AC || !musicOn || AC.state !== 'running') return;
-  const now = AC.currentTime, want = cleared && (state === 'play' || state === 'pause' || state === 'dead' || state === 'dialogue' || state === 'win');
+  const now = AC.currentTime, want = cleared && !(pendingScene > 0) && (state === 'play' || state === 'pause' || state === 'dead' || state === 'win'); // con jefe y charla final, la canción entra recién cuando termina la conversación
   if (want !== clearWant) { clearWant = want; clearAt = now + .75; musicGain.gain.cancelScheduledValues(now); musicGain.gain.setTargetAtTime(0, now, .18); }
   if (clearAt && now >= clearAt) { clearAt = 0; clearMode = clearWant; musicStep = 0; musicNext = now + .05; musicGain.gain.cancelScheduledValues(now); musicGain.gain.setTargetAtTime(save.settings.music / 100, now, clearMode ? .9 : .3); }
   const beat = 60 / (clearMode ? CLR_BPM : save.settings.bpm); if (musicNext < AC.currentTime - .3) musicNext = AC.currentTime + .05;
@@ -1084,7 +1084,7 @@ function winLevel() {
   $('rank').textContent = rank; $('result').querySelector('h2').textContent = lvl.endTitle || 'NIVEL COMPLETO';
   $('res-table').innerHTML = `<tr><td>${lvl.mod ? 'Enemigos' : lvl.breed === 'doberman' ? 'Dóberman' : 'Pitbulls'}</td><td>${kills}/${total}</td></tr><tr><td>Tiempo</td><td>${time.toFixed(1)} s (par ${lvl.par})</td></tr><tr><td>Mejor combo</td><td>x${maxCombo}</td></tr><tr><td>Puntos</td><td>${score} + ${bonus} de tiempo</td></tr><tr><td>Huesos 🦴</td><td>+${bones}</td></tr>`;
   $('b-next').style.display = nextLevelId() != null ? '' : 'none'; setMsg('');
-  setTimeout(() => showScreen('result'), car ? 2800 : 500);
+  setTimeout(() => showScreen('result'), car ? 2100 : 500);
 }
 let introTok = 0;
 function typeIntro(txt) { // el texto previo a la misión se ve completo; la voz de quien habla lo recorre con su cadencia
