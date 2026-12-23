@@ -270,13 +270,13 @@ function castSpell() {
   const sp = MAG_SPELLS[MR.spellSel];
   if (MR.spellCd > 0) return;
   if ((player.mana || 0) < sp.cost) { sfx('empty'); pops.push({ x: player.x, y: player.y - 16, t: .8, txt: 'SIN MANÁ', c: '#8a8aff' }); MR.spellCd = .25; return; }
-  const wx = cam.x + mouse.x / SCALE, wy = cam.y + mouse.y / SCALE; let ok = true;
+  const ap = aimPt(), wx = ap.x, wy = ap.y; let ok = true;
   if (sp.id === 'tp') ok = spellTeleport(wx, wy);
   else if (sp.id === 'fire') { const mx = player.x + Math.cos(player.ang) * 14, my = player.y + Math.sin(player.ang) * 14; fireBullet(mx, my, player.ang, MOD_FIREBALL, 'p'); sfx('shotgun'); shake = Math.max(shake, 2); noiseAt(player.x, player.y, 200); }
   else if (sp.id === 'nova') spellNova();
   else if (sp.id === 'shield') { MR.shield = 6; sfx('pickup'); MR.fx.push({ k: 'ring', x: player.x, y: player.y, t: .5, T: .5, R: 26, c: '#c08bff' }); }
   if (!ok) return;
-  player.mana -= sp.cost; MR.spellCd = .35; mouse.click = false;
+  player.mana -= sp.cost; MR.spellCd = .35; if (ctl === 'kb') mouse.click = false; else player.click = false;
 }
 function spellTeleport(wx, wy) {
   let tg = null, bd = 70; for (const e of enemies) if (targetable(e)) { const d = Math.hypot(e.x - wx, e.y - wy); if (d < bd) { bd = d; tg = e; } }
@@ -309,7 +309,7 @@ function fireCannon() {
   moveEnt(player, -Math.cos(player.ang) * 5, -Math.sin(player.ang) * 5); modPuff(mx, my, '#999', 8);
 }
 function fishCall() {
-  if (!MR.fish.length) return; const wx = cam.x + mouse.x / SCALE, wy = cam.y + mouse.y / SCALE; let tg = null, bd = 1e9;
+  if (!MR.fish.length) return; const ap = aimPt(), wx = ap.x, wy = ap.y; let tg = null, bd = 1e9;
   for (const e of enemies) if (targetable(e)) { const d = Math.hypot(e.x - wx, e.y - wy); if (d < bd && los(player.x, player.y, e.x, e.y)) { bd = d; tg = e; } }
   if (!tg) { pops.push({ x: player.x, y: player.y - 16, t: .8, txt: 'SIN BLANCO', c: '#4de3ff' }); return; }
   MR.fish.forEach(f => { f.force = tg; f.cd = 0; f.say = { t: f.arch.hit[Math.random() * f.arch.hit.length | 0], l: 1.4 }; }); sfx('glub');
@@ -332,12 +332,12 @@ function fishHit(f, tg, kind) {
 function modUpdate(dt) {
   if (!player) return;
   MR.spellCd = Math.max(0, MR.spellCd - dt); MR.cannonCd = Math.max(0, MR.cannonCd - dt); MR.partyCd = Math.max(0, MR.partyCd - dt); MR.shield = Math.max(0, MR.shield - dt); MR.partyT = Math.max(0, (MR.partyT || 0) - dt);
-  if (modOn('magia')) player.mana = Math.min(100, (player.mana || 0) + 12 * dt);
+  if (modOn('magia')) for (const p of players) p.mana = Math.min(100, (p.mana || 0) + 12 * dt);
   for (const fx of MR.fx) fx.t -= dt; MR.fx = MR.fx.filter(fx => fx.t > 0);
   // esqueletos que se levantan
   for (const e of allEnemies()) if (e.dead && e.reviveT > 0) {
     e.reviveT -= dt;
-    if (e.reviveT <= 0 && !player.dead) { e.dead = false; e.hp = 1; e.state = 'hunt'; e.react = .5; e.down = .4; e.revived = true; e.dvx = e.dvy = 0; kills = Math.max(0, kills - 1); sfx('rise'); modPuff(e.x, e.y, '#f3eedc', 10); pops.push({ x: e.x, y: e.y - 12, t: .9, txt: '¡SE LEVANTA!', c: '#ff8a3c' }); }
+    if (e.reviveT <= 0 && players.some(p => !p.dead)) { e.dead = false; e.hp = 1; e.state = 'hunt'; e.react = .5; e.down = .4; e.revived = true; e.dvx = e.dvy = 0; kills = Math.max(0, kills - 1); sfx('rise'); modPuff(e.x, e.y, '#f3eedc', 10); pops.push({ x: e.x, y: e.y - 12, t: .9, txt: '¡SE LEVANTA!', c: '#ff8a3c' }); }
   }
   if (!MR.fish.length) return;
   if (MR.greet > 0) { MR.greet -= dt; if (MR.greet <= 0) { const f = MR.fish[0]; f.say = { t: '¡Glub! ¡Vamos, jefa!', l: 2.2 }; } }
