@@ -107,8 +107,9 @@ const MODSKINS = [
 const MODLV = {};
 if (typeof MOD_LEVELS !== 'undefined') MOD_ORDER.forEach(m => (MOD_LEVELS[m] || []).forEach((L, i) => { L.id = m + ':' + i; L.mod = m; L.stage = 'mod'; L.idx = i; MODLV[L.id] = L; }));
 const modLevelsOf = m => (MOD_LEVELS && MOD_LEVELS[m]) || [];
-const modOn = id => !!(save && save.mods && save.mods.includes(id));
-const modAny = () => !!(save && save.mods && save.mods.length);
+const modList = () => (typeof NET !== 'undefined' && NET.on && NET.mods) || (save && save.mods);
+const modOn = id => { const l = modList(); return !!(l && l.includes(id)); };
+const modAny = () => { const l = modList(); return !!(l && l.length); };
 const modsEquipped = () => MOD_ORDER.filter(modOn);
 
 /* ---------- dibujo extra para perros y armas ---------- */
@@ -207,10 +208,11 @@ function modPickFish() {
   return idx.map((ai, k) => {
     const a = FISH_ARCH[ai], s = Object.assign({ sz: 3 }, a.s);
     if (Math.random() < .35) { const p = FISH_PAL[Math.random() * FISH_PAL.length | 0]; s.b = p[0]; s.f = p[1]; s.p = p[2]; }
-    return { arch: a, name: names[k], cv: fishSprite(s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: rand(.8, 2), t: rand(0, 6), sayT: rand(4, 8), dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null };
+    return { spec: { ai, s, name: names[k] }, arch: a, name: names[k], cv: fishSprite(s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: rand(.8, 2), t: rand(0, 6), sayT: rand(4, 8), dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null };
   });
 }
 
+function modFishFromSpec(sp, k) { const a = FISH_ARCH[sp.ai]; return { spec: sp, arch: a, name: sp.name, cv: fishSprite(sp.s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: 1, t: rand(0, 6), sayT: 6, dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null, say: null }; }
 /* ---------- estado y ciclo de vida ---------- */
 let MR = { fish: [], fx: [], partyCd: 0, cannonCd: 0, spellCd: 0, spellSel: 0, shield: 0, hud: '' };
 const MAG_SPELLS = [

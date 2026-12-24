@@ -24,9 +24,9 @@ jobs:
         run: |
           G=sitio/public/juegos/francis-y-los-chuchos
           mkdir -p $G
-          cp index.html style.css game.js levels.js modlevels.js mods.js pads.js dog_logo.png $G/
+          cp index.html style.css game.js levels.js modlevels.js mods.js pads.js net.js dog_logo.png $G/
           # evita que el navegador/CDN sirva versiones viejas: cada deploy usa una URL distinta
-          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"modlevels.js\"#src=\"modlevels.js?v=${GITHUB_SHA::8}\"#; s#src=\"mods.js\"#src=\"mods.js?v=${GITHUB_SHA::8}\"#; s#src=\"pads.js\"#src=\"pads.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" $G/index.html
+          sed -i "s#src=\"levels.js\"#src=\"levels.js?v=${GITHUB_SHA::8}\"#; s#src=\"modlevels.js\"#src=\"modlevels.js?v=${GITHUB_SHA::8}\"#; s#src=\"mods.js\"#src=\"mods.js?v=${GITHUB_SHA::8}\"#; s#src=\"pads.js\"#src=\"pads.js?v=${GITHUB_SHA::8}\"#; s#src=\"net.js\"#src=\"net.js?v=${GITHUB_SHA::8}\"#; s#src=\"game.js\"#src=\"game.js?v=${GITHUB_SHA::8}\"#; s#href=\"style.css\"#href=\"style.css?v=${GITHUB_SHA::8}\"#" $G/index.html
           node sitio/.github/scripts/conectar.js sitio/public
           mkdir -p dist/juegos
           cp -r $G dist/juegos/

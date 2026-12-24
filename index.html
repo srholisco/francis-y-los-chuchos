@@ -30,7 +30,7 @@
     <div class="logo-text"><canvas id="logo-francis"></canvas><canvas id="logo-chuchos"></canvas></div>
   </div>
   <div class="btns">
-    <button data-go="levels">JUGAR</button>
+    <button data-go="mode">JUGAR</button>
     <button data-go="skins">SKINS</button>
     <button data-go="controls">CONTROLES</button>
     <button data-go="mods">MODS</button>
@@ -38,6 +38,30 @@
   </div>
   <div class="tiny">Hecho con amor perruno · versión 0.1</div>
   <div class="credits"><p class="ttl">FRANCIS Y LOS CHUCHOS© es un producto creación y propiedad de TGP LABEL™.</p><p class="al">alias para donaciones: “zenon.”</p><p>Su donación contribuye al desarrollo de este juego, otros proyectos, y mis ganas de vivir.</p><p class="al"><a href="https://tgp.lat/" target="_blank" rel="noopener">tgp.lat</a> · <a href="https://tgponeleonda.neocities.org/" target="_blank" rel="noopener">tgponeleonda.neocities.org</a></p></div>
+</section>
+
+<section id="mode" class="screen">
+  <h2>¿CÓMO QUERÉS JUGAR?</h2>
+  <div class="btns"><button id="b-local">LOCAL</button><button id="b-online">ONLINE</button></div>
+  <div class="story small">LOCAL: solo, o de a varios en la misma compu (teclado + mouse y mandos). ONLINE: cooperativo de a dos por internet, en una sala con código; los puntajes quedan en tu cuenta.</div>
+  <button class="back" data-go="menu">‹ VOLVER</button>
+</section>
+
+<section id="online" class="screen">
+  <h2>ONLINE</h2>
+  <div id="net-status" class="story small"></div>
+  <div id="net-choose" class="btns">
+    <button id="b-create">CREAR SALA</button>
+    <div class="net-join"><input id="net-code" maxlength="4" placeholder="CÓDIGO" autocomplete="off" spellcheck="false"><button id="b-join">UNIRSE</button></div>
+  </div>
+  <div id="net-room" hidden>
+    <div class="tiny">CÓDIGO DE LA SALA</div>
+    <div id="net-code-big" class="net-code"></div>
+    <div id="net-who" class="story small"></div>
+    <button id="b-net-levels" hidden>ELEGIR NIVEL</button>
+    <div id="net-guest-wait" class="tiny" hidden>Esperando a que tu compañero elija el nivel…</div>
+  </div>
+  <button class="back" id="b-net-back">‹ SALIR</button>
 </section>
 
 <section id="levels" class="screen">
@@ -118,5 +142,6 @@
 <script src="mods.js"></script>
 <script src="pads.js"></script>
 <script src="game.js"></script>
+<script src="net.js"></script>
 </body>
 </html>
