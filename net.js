@@ -302,7 +302,7 @@ function netSubmit(r) {
   if (!window.TGP || !TGP.profile || !TGP.submitScore) return;
   const key = netLevelKey(); if (NET.submitted === NET.match + key + r.fin) return; NET.submitted = NET.match + key + r.fin;
   const o = netOthers(); if (!o.length) return;
-  TGP.submitScore('francis-y-los-chuchos', 'c:' + key, r.fin, { partner: o[0].name, pav: o[0].av, others: o.slice(1).map(q => ({ n: q.name, a: q.av })), match: NET.match });
+  TGP.submitScore('francis-y-los-chuchos', 'c:' + key, r.fin, { partner: o[0].name, pav: o[0].av, others: o.slice(1).map(q => ({ n: q.name, a: q.av })), team: NET.lobby.map(q => ({ n: q.name, a: q.av })), match: NET.match });
 }
 
 /* ---------- ganchos sobre game.js ---------- */
