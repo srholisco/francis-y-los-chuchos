@@ -195,3 +195,6 @@ td:first-child{color:#19e3ff}
 .np{display:flex;gap:10px;align-items:center;border:3px solid var(--c,#19e3ff);background:#12091c;padding:8px 10px;font:10px 'Press Start 2P',monospace;color:#f4f0e6}
 .np b{color:var(--c,#19e3ff)}.np span{flex:1}.np em{font-style:normal;color:#ffe14d;font-size:8px}.np.empty{border-style:dashed;border-color:#4a3a5c;color:#6c5a80}.np.empty b{color:#6c5a80}
 #net-choose[hidden],#net-room[hidden],#net-guest-wait[hidden],#b-net-levels[hidden]{display:none!important}
+/* el botón de cuenta del sitio va a la izquierda y la info del nivel baja, para que no se tapen con el puntaje y el combo */
+body #tgpBtn{left:8px!important;right:auto!important}
+#hud-level{top:52px}

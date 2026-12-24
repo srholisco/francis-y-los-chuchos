@@ -42,12 +42,15 @@ function netNeedAccount() {
   if (netAccount()) return false;
   showScreen('online'); netUI(window.TGP && TGP.enabled ? 'Para jugar online tenés que ingresar con tu cuenta en la página principal.' : 'El modo online funciona desde el sitio TGPONELE ONDA, con tu cuenta.'); return true;
 }
+// en online el menú de ESC no pausa la partida: se abre encima y tu perro queda quieto mientras está abierto
+const netUiBlocked = () => NET.on && state === 'play' && !!document.querySelector('.screen.show');
+function netToggleMenu() { if (document.querySelector('.screen.show')) hideScreens(); else { returnTo = 'pause'; showScreen('pause'); } }
 function netNewCode() { let s = ''; for (let i = 0; i < 4; i++) s += CODE_CH[Math.random() * CODE_CH.length | 0]; return s; }
 function netStart(role, code) {
   netLeave(true);
   const acc = netAccount(); if (!acc) return netUI('Ingresá con tu cuenta para jugar online.');
   NET.on = true; NET.role = role; NET.code = code; NET.me = role === 'host' ? 0 : 1; NET.ready = false; NET.id = Math.random().toString(36).slice(2, 10);
-  NET.peer = null; NET.peers = {}; NET.lobby = []; NET.started = false; NET.me = role === 'host' ? 0 : -1; NET.evq = []; NET.evSeq = 0; NET.evAck = 0; NET.rxEv = 0; NET.acts = []; NET.actSeq = 0; NET.rxAct = 0; NET.ia = 0;
+  NET.peer = null; NET.peers = {}; NET.lobby = []; NET.started = false; NET.inLevel = false; NET.me = role === 'host' ? 0 : -1; NET.evq = []; NET.evSeq = 0; NET.evAck = 0; NET.rxEv = 0; NET.acts = []; NET.actSeq = 0; NET.rxAct = 0; NET.ia = 0;
   NET.lastRx = Date.now(); NET.lastTx = 0; NET.t0 = Date.now(); NET.match = ''; NET.skin = curSkin();
   NET.ch = netOpen(code, netOnMsg, st => {
     if (!NET.on) return;
@@ -69,8 +72,9 @@ function netHello() { const a = netAccount(); netSend({ t: 'hello', name: a.user
 const netOthers = () => NET.lobby.filter((q, i) => i !== NET.me);
 function netLobbySend(to) { netSend({ t: 'lobby', L: NET.lobby, to: to || null, st: NET.started ? 1 : 0 }); }
 function netPeers() { NET.peer = Object.keys(NET.peers)[0] || null; }
+const netMyCtl = () => padPlayersSave().find(k => k && padAvailable(k)) || 'kb';
 function netSlots() {
-  const my = (() => { const p = padPlayersSave().find(k => k && padAvailable(k)); return p || 'kb'; })();
+  const my = netMyCtl();
   return NET.lobby.map((q, i) => ({ slot: i, key: i === NET.me ? my : 'net', name: q.name, skin: q.skin || '' }));
 }
 // eventos confiables del anfitrión → invitados (se reenvían hasta que todos confirman)
@@ -97,12 +101,17 @@ function netOnMsg(m) {
     if (m.t === 'hello') {
       let pr = NET.peers[m.id];
       if (!pr) {
-        if (NET.started) { netSend({ t: 'full', to: m.id, why: 'La partida de la sala ' + NET.code + ' ya empezó.' }); return; }
-        if (NET.lobby.length >= NET_MAX) { netSend({ t: 'full', to: m.id, why: 'La sala ' + NET.code + ' ya está llena.' }); return; }
+        const free = NET.started ? NET.lobby.findIndex(q => q.gone) : -1;
+        if (NET.lobby.length >= NET_MAX && free < 0) { netSend({ t: 'full', to: m.id, why: 'La sala ' + NET.code + ' ya está llena.' }); return; }
         pr = NET.peers[m.id] = { id: m.id, rxAct: 0, ea: 0, last: Date.now() };
-        NET.lobby.push({ id: m.id, name: String(m.name || '?').slice(0, 20), av: String(m.av || '').slice(0, 8), skin: String(m.skin || '').slice(0, 20) }); netPeers(); netUI('¡Entró ' + NET.lobby[NET.lobby.length - 1].name + '!');
+        const ent = { id: m.id, name: String(m.name || '?').slice(0, 20), av: String(m.av || '').slice(0, 8), skin: String(m.skin || '').slice(0, 20) };
+        let slot; if (free >= 0) { NET.lobby[free] = ent; slot = free; } else { NET.lobby.push(ent); slot = NET.lobby.length - 1; }
+        netPeers(); netUI('¡Entró ' + ent.name + '!');
+        if (NET.started && lvl) netHostAddPlayer(slot);
       }
-      pr.last = Date.now(); netLobbySend(); return;
+      pr.last = Date.now(); netLobbySend();
+      if (NET.started && lvl && !pr.joined) { pr.joined = true; netSend({ t: 'join', to: m.id, lvl: lvlIdx, mods: NET.mods || [], match: NET.match, ev: NET.evSeq }); }
+      return;
     }
     const pr = NET.peers[m.id]; if (!pr) return; pr.last = Date.now();
     if (m.t === 'bye') return netPeerGone(m.id);
@@ -114,17 +123,33 @@ function netOnMsg(m) {
   if (NET.peer && m.id !== NET.peer) return;
   if (m.t === 'lobby' || m.t === 's') NET.lastRx = Date.now();
   if (m.t === 'lobby') {
-    if (m.to && m.to !== NET.id) { if (!NET.lobby.some(q => q.id === NET.id)) return; }
     const i = (m.L || []).findIndex(q => q.id === NET.id); if (i < 0) return;
-    NET.peer = m.id; NET.lobby = m.L; NET.me = i; NET.started = !!m.st; netUI(''); return;
+    NET.peer = m.id; NET.lobby = m.L; NET.me = i; NET.started = !!m.st; netUI('');
+    if (NET.inLevel && lvl && m.L.length >= players.length) m.L.forEach((q, k) => {
+      let p = players[k];
+      if (!p) { p = players[k] = mkPlayer({ slot: k, key: k === NET.me ? netMyCtl() : 'net', name: q.name, skin: q.skin || '' }, 0, 0, null); }
+      else { p.name = q.gone ? q.name + ' (salió)' : q.name; p.skin = q.skin || ''; } p.gone = !!q.gone;
+    });
+    return;
+  }
+  if (m.t === 'join' && m.to === NET.id) {
+    NET.rxEv = m.ev | 0; NET.started = true; NET.mods = (m.mods || []).slice(); NET.match = m.match;
+    NET.applying = true; try { startLevel(m.lvl); beginPlay(); } finally { NET.applying = false; } NET.inLevel = true; return;
   }
   if (m.t === 'bye') { const n = (NET.lobby[0] || {}).name || 'El anfitrión'; NET.peer = null; netLeave(false, n + ' cerró la sala.'); return; }
   if (m.t === 's' && NET.peer) netGuestSnap(m);
+}
+// entra alguien con la partida en curso: se suma (o reemplaza a quien se fue) cerca de un compañero vivo
+function netHostAddPlayer(slot) {
+  const e = NET.lobby[slot], live = aliveP()[0] || players[0];
+  const np = mkPlayer({ slot, key: 'net', name: e.name, skin: e.skin || '' }, live.x + 8, live.y, null); resolve(np); players[slot] = np;
+  pops.push({ x: np.x, y: np.y - 16, t: 1.6, txt: e.name + ' ENTRÓ', c: PAD_PLAYER_COLORS[slot] }); sfx('pickup');
 }
 function netPeerGone(id) {
   const pr = NET.peers[id]; if (!pr) return; const i = NET.lobby.findIndex(q => q.id === id), name = i >= 0 ? NET.lobby[i].name : '?';
   delete NET.peers[id]; netPeers();
   if (!NET.started) { if (i >= 0) NET.lobby.splice(i, 1); netLobbySend(); netUI(name + ' salió de la sala.'); return; }
+  if (i >= 0) NET.lobby[i].gone = 1; netLobbySend();
   const p = players[i]; if (p) { p.dead = true; p.gone = true; p.name = name + ' (salió)'; }
   if (!NET.peer) netLeave(false, 'Todos los demás salieron de la partida.');
 }
@@ -202,12 +227,12 @@ function netGuestSnap(m) {
   for (const e of (m.ev || [])) { if (e[0] <= NET.rxEv) continue; NET.rxEv = e[0]; netGuestEvent(e.slice(1)); }
   if (m.s) netApplySnap(m.s);
 }
-function netPing() { let el = $('net-ping'); if (!el) { el = document.createElement('div'); el.id = 'net-ping'; el.style.cssText = 'position:fixed;right:8px;top:6px;z-index:5;font:8px "Press Start 2P",monospace;color:#9dff3a;text-shadow:1px 1px #000;pointer-events:none'; document.body.appendChild(el); } const ms = Math.round(NET.ping); el.style.color = ms < 90 ? '#9dff3a' : ms < 180 ? '#ffe14d' : '#ff5a5a'; el.textContent = ms + ' ms'; el.hidden = false; }
+function netPing() { let el = $('net-ping'); if (!el) { el = document.createElement('div'); el.id = 'net-ping'; el.style.cssText = 'position:fixed;right:12px;bottom:8px;z-index:5;font:8px "Press Start 2P",monospace;color:#9dff3a;text-shadow:1px 1px #000;pointer-events:none'; document.body.appendChild(el); } const ms = Math.round(NET.ping); el.style.color = ms < 90 ? '#9dff3a' : ms < 180 ? '#ffe14d' : '#ff5a5a'; el.textContent = ms + ' ms'; el.hidden = false; }
 function netGuestEvent(e) {
   NET.applying = true;
   try {
     const k = e[0];
-    if (k === 'start') { NET.match = e[3]; NET.mods = e[2].slice(); NET.pendingLvl = e[1]; startLevel(e[1]); }
+    if (k === 'start') { NET.inLevel = true; NET.match = e[3]; NET.mods = e[2].slice(); NET.pendingLvl = e[1]; startLevel(e[1]); }
     else if (k === 'play') { beginPlay(); }
     else if (k === 'sfx') { if (e[2] === NET.me && performance.now() - NET.predAt < 450 && NET_ATK_SFX.includes(e[1])) return; sfx(e[1]); }
     else if (k === 'splat') { splat(e[1], e[2], e[3], e[4], e[5]); }
@@ -261,7 +286,7 @@ function netApplySnap(s) {
   const M = s.M; MR.spellSel = M.sp; MR.spellCd = M.sc; MR.cannonCd = M.cc; MR.partyCd = M.pc; MR.shield = M.sh; MR.partyT = M.pt; MR.fx = M.fx;
   if (s.FS && s.FS.length && (MR.fish.length !== s.FS.length || MR.fish.some((f, i) => JSON.stringify(f.spec) !== JSON.stringify(s.FS[i])))) MR.fish = s.FS.map((sp, i) => modFishFromSpec(sp, i));
   M.f.forEach((a, i) => { const f = MR.fish[i]; if (!f) return; if (f.tx === undefined) { f.x = a[0]; f.y = a[1]; } netTarget(f, a[0], a[1]); f.vx = a[2]; f.dashT = a[3]; f.chg = a[4]; f.sleepT = a[5]; f.say = a[6] ? { t: a[6], l: a[7] } : null; });
-  if (s.st === 'dead' && state === 'play') { /* el evento 'dead' ya cambia la pantalla */ }
+  if (s.st === 'dead' && state === 'play') netGuestEvent(['dead']);
 }
 // con 3 o más jugadores: 50% más de enemigos (copias de los existentes, sin jefes)
 function netScale() {
@@ -322,7 +347,8 @@ function netSubmit(r) {
     if (NET.on && NET.role === 'guest' && !NET.applying) { netReq(['start', i]); return; }
     if (NET.on && NET.role === 'host') {
       if (!NET.peer) { netUI('Todavía no hay nadie en la sala.'); return; }
-      if (!NET.started) { NET.started = true; netLobbySend(); }
+      if (NET.lobby.some(q => q.gone)) NET.lobby = NET.lobby.filter(q => !q.gone);
+      NET.started = true; NET.inLevel = true; netLobbySend();
       NET.match = NET.code + '-' + Date.now().toString(36); NET.evq = [];
       NET.mods = (save.mods || []).slice(); netEvent(['start', i, NET.mods, NET.match]);
     }
@@ -340,6 +366,11 @@ function netSubmit(r) {
     const was = state; _killPlayer.apply(this, arguments);
     if (NET.on && NET.role === 'host' && NET.peer && was === 'play' && state === 'dead') netEvent(['dead']);
   };
+  const _show2 = showScreen; showScreen = function (id) {
+    _show2.apply(this, arguments);
+    if (id === 'pause') { const on = NET.on; $('b-restart').style.display = on ? 'none' : ''; $('b-quit').textContent = on ? 'ABANDONAR PARTIDA' : 'SALIR AL MENÚ'; }
+  };
+  $('b-resume').onclick = () => { if (NET.on) hideScreens(); else beginPlay(); };
   const _hud = updateHUD; updateHUD = function () { _hud.apply(this, arguments); if (NET.on && NET.role === 'guest' && NET.left != null) $('hud-enemies').textContent = cleared ? '¡LIMPIO!' : (lvl.mod ? 'ENEMIGOS: ' : lvl.breed === 'doberman' ? 'DÓBERMAN: ' : 'PITBULLS: ') + NET.left; };
   addEventListener('pagehide', () => { if (NET.on && NET.peer) netSend({ t: 'bye' }); });
   // pantallas

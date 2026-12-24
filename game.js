@@ -865,6 +865,7 @@ function updEnemy(e, dt) {
 
 /* ---------- actualización ---------- */
 function playerMove(dt) { // movimiento y puntería del jugador actual (teclado/mouse o mando)
+  if (typeof NET !== 'undefined' && netUiBlocked()) return;
   let mx, my, mag = 1, idx = ctl === 'kb' ? -1 : +ctl.slice(3);
   if (idx < 0) { mx = (isAct('right') ? 1 : 0) - (isAct('left') ? 1 : 0); my = (isAct('down') ? 1 : 0) - (isAct('up') ? 1 : 0); }
   else { const v = padMove(idx); mx = v.x; my = v.y; mag = Math.min(1, Math.hypot(mx, my)); }
@@ -884,8 +885,8 @@ function playerStep(dt) {
     else playerMove(dt);
     player.cd -= dt; player.swing = Math.max(0, player.swing - dt); player.flash = Math.max(0, player.flash - dt);
     if (player.sweeping) { meleeSweep(); if (player.swing <= 0) player.sweeping = false; }
-    const def = W[player.weapon ? player.weapon.k : 'fists'], kb = ctl === 'kb';
-    if ((kb ? mouse.click : player.click) || (isAct('attack') && def.auto)) playerAttack();
+    const def = W[player.weapon ? player.weapon.k : 'fists'], kb = ctl === 'kb', blk = ctl !== 'net' && typeof NET !== 'undefined' && netUiBlocked();
+    if (!blk && (kb ? mouse.click : player.click) || (isAct('attack') && def.auto)) playerAttack();
     if (kb) mouse.click = false; else player.click = false;
   }
 }
@@ -1553,13 +1554,14 @@ function dispatch(code, acts) {
     if (acts.includes('bark')) bark();
     { const mm = acts.filter(a => MOD_ACTIONS.some(q => q.id === a)); if (mm.length) modAct(mm); }
     if (acts.includes('throw')) throwWeapon();
-    if (acts.includes('pause')) { if (!(typeof NET !== 'undefined' && NET.on)) { state = 'pause'; showScreen('pause'); } } else if (acts.includes('restart')) restart();
+    if (acts.includes('pause')) { if (typeof NET !== 'undefined' && NET.on) netToggleMenu(); else { state = 'pause'; showScreen('pause'); } } else if (acts.includes('restart')) restart();
   } else if (state === 'pause') { if (acts.includes('pause') && $('pause').classList.contains('show')) beginPlay(); }
   else if (state === 'dead') { if (acts.includes('restart') || (acts.includes('attack') && $('dead').classList.contains('show'))) respawn(); }
   else if (state === 'intro' && (code === 'Enter' || code === 'Space')) beginPlay();
   else if (state === 'dialogue' && (code === 'Enter' || code === 'Space' || acts.includes('attack'))) advanceDialogue();
 }
 function dispatchFor(key, code, acts) {
+  if (typeof NET !== 'undefined' && NET.on && state === 'play') { if (acts.includes('pause')) return netToggleMenu(); if (netUiBlocked()) return; }
   if (typeof NET !== 'undefined' && NET.on && NET.role === 'guest' && state === 'play') return netAct(acts);
   if (state !== 'play') return dispatch(code, acts);
   const p = players.find(q => q.ctl === key), glob = acts.filter(a => a === 'pause' || a === 'mute' || a === 'restart');
@@ -1575,7 +1577,7 @@ function padEvents(evs) {
       dispatchFor(key, null, acts);
     } else if (state === 'intro') { if (ev.btn === 0 || ev.btn === 9) beginPlay(); continue; }
     else if (state === 'dialogue') { if (ev.btn === 0) advanceDialogue(); continue; }
-    if (state !== 'play' && state !== 'dead') padMenu([ev]);
+    if ((state !== 'play' && state !== 'dead') || (typeof NET !== 'undefined' && netUiBlocked())) padMenu([ev]);
   }
 }
 function padLost(P) { if (state === 'play' && !(typeof NET !== 'undefined' && NET.on)) { state = 'pause'; showScreen('pause'); } }
