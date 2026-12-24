@@ -994,7 +994,7 @@ function render() {
   // balas
   for (const b of bullets) { if (b.col) { g.fillStyle = b.col; g.beginPath(); g.arc(b.x, b.y, b.ball ? 4 : 3.2, 0, 7); g.fill(); if (b.fire && !b.ball) { g.fillStyle = '#ffe14d'; g.beginPath(); g.arc(b.x, b.y, 1.4, 0, 7); g.fill(); } continue; } g.strokeStyle = b.owner === 'p' ? '#ffe14d' : '#ff6a6a'; g.lineWidth = 2; g.beginPath(); g.moveTo(b.px - b.vx * .012, b.py - b.vy * .012); g.lineTo(b.x, b.y); g.stroke(); }
   for (const q of grenades) { g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(q.x + 1, q.y + 2, 4, 3, 0, 0, 7); g.fill(); g.fillStyle = q.t < .6 && Math.floor(q.t * 14) % 2 ? '#ff3b3b' : (q.k === 'puffer' ? '#e8c23a' : '#3f6b2a'); g.beginPath(); g.arc(q.x, q.y, 3.6, 0, 7); g.fill(); g.fillStyle = '#bbb'; g.fillRect(q.x - 1, q.y - 6, 2, 3); }
-  for (const x of expl) { const k = 1 - x.t / .4; g.fillStyle = `rgba(255,${180 - k * 120 | 0},60,${.85 * (1 - k)})`; g.beginPath(); g.arc(x.x, x.y, x.R * (.4 + k * .8), 0, 7); g.fill(); g.fillStyle = `rgba(255,255,220,${.9 * (1 - k)})`; g.beginPath(); g.arc(x.x, x.y, x.R * .5 * (1 - k), 0, 7); g.fill(); }
+  for (const x of expl) { if (x.t <= 0) continue; const k = 1 - x.t / .4; g.fillStyle = `rgba(255,${180 - k * 120 | 0},60,${.85 * (1 - k)})`; g.beginPath(); g.arc(x.x, x.y, x.R * (.4 + k * .8), 0, 7); g.fill(); g.fillStyle = `rgba(255,255,220,${.9 * (1 - k)})`; g.beginPath(); g.arc(x.x, x.y, x.R * .5 * (1 - k), 0, 7); g.fill(); }
   for (const p of parts) { g.fillStyle = p.c; g.fillRect(p.x, p.y, 2, 2); }
   // textos flotantes
   g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center';
@@ -1607,13 +1607,13 @@ $('b-next').onclick = () => { startLevel(nextLevelId()); }; $('b-again').onclick
 /* ---------- bucle ---------- */
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame); // primero: si algo falla en este cuadro, el bucle sigue
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   padEvents(padPoll()); if (typeof netTick === 'function') netTick();
   if (state === 'play' || state === 'dead') { if (state === 'play') update(dt); else { for (const e of enemies) if (e.dead) updEnemy(e, dt); for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; } parts = parts.filter(p => p.t > 0); shake *= .88; } }
   if (state === 'play') updateHUD();
   if (document.getElementById('settings').classList.contains('show')) beatDot();
   if (lvl && state !== 'menu') render(); else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#07050c'; ctx.fillRect(0, 0, VW, VH); }
-  requestAnimationFrame(frame);
 }
 buildLogo(); (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {});
 requestAnimationFrame(frame);

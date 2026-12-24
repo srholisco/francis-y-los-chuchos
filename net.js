@@ -288,7 +288,7 @@ function netGuestUpdate(dt) {
   players.forEach((p, i) => { if (i !== NET.me) lerp(p); }); enemies.forEach(lerp); MR.fish.forEach(lerp);
   for (const b of bullets) { b.px = b.x; b.py = b.y; b.x += b.vx * dt; b.y += b.vy * dt; }
   for (const gr of grenades) gr.t -= dt;
-  for (const x of expl) x.t -= dt;
+  for (const x of expl) x.t -= dt; for (let i = expl.length - 1; i >= 0; i--) if (expl[i].t <= 0) expl.splice(i, 1);
   for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; } parts = parts.filter(p => p.t > 0);
   for (const p of pops) { p.t -= dt; p.y -= 14 * dt; }
   for (const fx of MR.fx) fx.t -= dt; MR.fx = MR.fx.filter(fx => fx.t > 0);
