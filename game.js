@@ -892,7 +892,7 @@ function playerStep(dt) {
 // cooperativo: revivir, mantener a todos en pantalla
 function coopStep(dt) {
   const live = aliveP();
-  for (const p of players) if (p.dead && live.length) { p.rev += dt; if (p.rev >= 10) { const q = live[0]; p.dead = false; p.rev = 0; p.x = q.x + 10; p.y = q.y; p.tps = ++tpC; resolve(p); p.weapon = null; p.stairLock = true; sfx('pickup'); pops.push({ x: p.x, y: p.y - 16, t: 1.4, txt: 'J' + (p.slot + 1) + ' VUELVE', c: PAD_PLAYER_COLORS[p.slot] }); } }
+  for (const p of players) if (p.dead && !p.gone && live.length) { p.rev += dt; if (p.rev >= 10) { const q = live[0]; p.dead = false; p.rev = 0; p.x = q.x + 10; p.y = q.y; p.tps = ++tpC; resolve(p); p.weapon = null; p.stairLock = true; sfx('pickup'); pops.push({ x: p.x, y: p.y - 16, t: 1.4, txt: 'J' + (p.slot + 1) + ' VUELVE', c: PAD_PLAYER_COLORS[p.slot] }); } }
   for (const p of live) { p.x = clamp(p.x, cam.x + 10, cam.x + VW - 10); p.y = clamp(p.y, cam.y + 10, cam.y + VH - 10); resolve(p); }
 }
 function update(dt) {
@@ -1130,7 +1130,7 @@ function finishLevel(r) {
   if (!online) { const prev = save.best[lvlIdx]; if (!prev || r.fin > prev.score) save.best[lvlIdx] = { score: r.fin, rank: r.rank }; } persist();
   if (online) netSubmit(r);
   $('rank').textContent = r.rank; $('result').querySelector('h2').textContent = lvl.endTitle || 'NIVEL COMPLETO';
-  $('res-table').innerHTML = `<tr><td>${lvl.mod ? 'Enemigos' : lvl.breed === 'doberman' ? 'Dóberman' : 'Pitbulls'}</td><td>${r.kills}/${r.total}</td></tr><tr><td>Tiempo</td><td>${r.time.toFixed(1)} s (par ${lvl.par})</td></tr><tr><td>Mejor combo</td><td>x${r.maxCombo}</td></tr><tr><td>Puntos</td><td>${r.score} + ${r.bonus} de tiempo</td></tr><tr><td>Huesos 🦴</td><td>+${r.bones}</td></tr>` + (online ? `<tr><td>Compañero</td><td>${netEsc(NET.peerName)}</td></tr>` : '');
+  $('res-table').innerHTML = `<tr><td>${lvl.mod ? 'Enemigos' : lvl.breed === 'doberman' ? 'Dóberman' : 'Pitbulls'}</td><td>${r.kills}/${r.total}</td></tr><tr><td>Tiempo</td><td>${r.time.toFixed(1)} s (par ${lvl.par})</td></tr><tr><td>Mejor combo</td><td>x${r.maxCombo}</td></tr><tr><td>Puntos</td><td>${r.score} + ${r.bonus} de tiempo</td></tr><tr><td>Huesos 🦴</td><td>+${r.bones}</td></tr>` + (online ? `<tr><td>Compañero</td><td>${netOthers().map(q => netEsc(q.name)).join(', ')}</td></tr>` : '');
   $('b-next').style.display = nextLevelId() != null ? '' : 'none'; setMsg('');
   setTimeout(() => { if (state === 'win') showScreen('result'); }, r.car ? 2100 : 500);
 }
@@ -1608,7 +1608,7 @@ $('b-next').onclick = () => { startLevel(nextLevelId()); }; $('b-again').onclick
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  padEvents(padPoll());
+  padEvents(padPoll()); if (typeof netTick === 'function') netTick();
   if (state === 'play' || state === 'dead') { if (state === 'play') update(dt); else { for (const e of enemies) if (e.dead) updEnemy(e, dt); for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; } parts = parts.filter(p => p.t > 0); shake *= .88; } }
   if (state === 'play') updateHUD();
   if (document.getElementById('settings').classList.contains('show')) beatDot();

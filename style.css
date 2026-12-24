@@ -191,3 +191,7 @@ td:first-child{color:#19e3ff}
 .net-join{display:flex;gap:8px;justify-content:center;align-items:stretch}
 .net-join input{width:130px;font:20px 'Press Start 2P',monospace;text-transform:uppercase;text-align:center;letter-spacing:4px;background:#12091c;color:#f4f0e6;border:3px solid #19e3ff;padding:8px}
 #net-room{display:flex;flex-direction:column;align-items:center;gap:10px}
+.net-players{display:flex;flex-direction:column;gap:6px;width:min(420px,90vw)}
+.np{display:flex;gap:10px;align-items:center;border:3px solid var(--c,#19e3ff);background:#12091c;padding:8px 10px;font:10px 'Press Start 2P',monospace;color:#f4f0e6}
+.np b{color:var(--c,#19e3ff)}.np span{flex:1}.np em{font-style:normal;color:#ffe14d;font-size:8px}.np.empty{border-style:dashed;border-color:#4a3a5c;color:#6c5a80}.np.empty b{color:#6c5a80}
+#net-choose[hidden],#net-room[hidden],#net-guest-wait[hidden],#b-net-levels[hidden]{display:none!important}

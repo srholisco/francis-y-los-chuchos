@@ -28,7 +28,7 @@ const PAD_LABELS = {
   xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VOLVER', 'INICIO', 'L3', 'R3', '↑', '↓', '←', '→', 'GUÍA'],
   ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'SHARE', 'OPTIONS', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'],
 };
-const PAD_DEAD = .24, PAD_PLAYER_COLORS = ['#19e3ff', '#ff9a3c', '#9dff3a', '#ff6ad5'];
+const PAD_DEAD = .24, PAD_PLAYER_COLORS = ['#19e3ff', '#ff9a3c', '#9dff3a', '#ff6ad5', '#ffe14d'];
 const PADS = {};   // mandos conectados: índice del navegador → estado
 let padCap = null; // captura de botón para reasignar: { id, slot } (la interfaz la maneja)
 
