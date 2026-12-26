@@ -439,10 +439,14 @@ function resolve(e) {
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     if (!isSolid(tx, ty)) continue;
     const cx = clamp(e.x, tx * TS, tx * TS + TS), cy = clamp(e.y, ty * TS, ty * TS + TS); const dx = e.x - cx, dy = e.y - cy, d2 = dx * dx + dy * dy;
-    if (d2 < r * r) { if (d2 < .0001) { e.y -= r; } else { const d = Math.sqrt(d2); e.x += dx / d * (r - d); e.y += dy / d * (r - d); } }
+    if (d2 < r * r) { if (d2 < .0001) { const l = e.x - tx * TS, rt = tx * TS + TS - e.x, u = e.y - ty * TS, dn = ty * TS + TS - e.y, m = Math.min(l, rt, u, dn); if (m === l) e.x = tx * TS - r; else if (m === rt) e.x = tx * TS + TS + r; else if (m === u) e.y = ty * TS - r; else e.y = ty * TS + TS + r; } else { const d = Math.sqrt(d2); e.x += dx / d * (r - d); e.y += dy / d * (r - d); } }
   }
 }
-function moveEnt(e, dx, dy) { e.x += dx; e.y += dy; resolve(e); }
+function moveEnt(e, dx, dy) { // en pasos cortos: a toda velocidad un cuadro largo no puede meter el centro dentro de una pared y sacarlo del otro lado
+  const n = Math.min(8, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 3));
+  if (n <= 1) { e.x += dx; e.y += dy; resolve(e); return; }
+  const sx = dx / n, sy = dy / n; for (let i = 0; i < n; i++) { e.x += sx; e.y += sy; resolve(e); }
+}
 function los(ax, ay, bx, by) {
   const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / 5);
   for (let i = 1; i < n; i++) { const t = i / n; if (solidAt(ax + (bx - ax) * t, ay + (by - ay) * t)) return false; }
@@ -499,10 +503,11 @@ function loadFloor(i) {
 }
 const getLevel = i => typeof i === 'string' ? MODLV[i] : LEVELS[i];
 function mkPlayer(s, x, y, weapon) {
-  return { x, y, r: 7, ang: 0, weapon, cd: 0, swing: 0, swingDur: .15, swingAng: 0, swingHit: null, sweeping: false, stairLock: false, walk: 0, dead: false, flash: 0, vx: 0, vy: 0, mana: 100, slot: s.slot, ctl: s.key, click: false, aimD: 110, aimT: 9, rev: 0, tps: ++tpC, name: s.name || '', skin: s.skin || '' };
+  return { x, y, r: 7, ang: 0, weapon, cd: 0, swing: 0, swingDur: .15, swingAng: 0, swingHit: null, sweeping: false, stairLock: false, walk: 0, dead: false, flash: 0, vx: 0, vy: 0, mana: 100, slot: s.slot, ctl: s.key, click: false, aimD: 110, aimT: 9, rev: 0, idle: 0, tps: ++tpC, name: s.name || '', skin: s.skin || '' };
 }
 function withP(p, fn, ...a) { const op = player, oc = ctl; player = p; ctl = p.ctl; try { return fn(...a); } finally { player = op; ctl = oc; } }
 const aliveP = () => players.filter(p => !p.dead);
+const activeP = () => { const a = players.filter(p => !p.dead && p.idle < 6); return a.length ? a : aliveP(); }; // un compañero quieto más de 6 s no frena la cámara ni la salida
 function nearestAlive(x, y) { let b = null, bd = 1e9; for (const p of players) if (!p.dead) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; b = p; } } return b || players[0]; }
 function aimPt() { if (ctl === 'net') return player.net ? { x: player.net.ax, y: player.net.ay } : { x: player.x + 50, y: player.y }; return ctl === 'kb' ? { x: cam.x + mouse.x / SCALE, y: cam.y + mouse.y / SCALE } : { x: player.x + Math.cos(player.ang) * player.aimD, y: player.y + Math.sin(player.ang) * player.aimD }; }
 function startLevel(i) {
@@ -881,20 +886,22 @@ function playerMove(dt) { // movimiento y puntería del jugador actual (teclado/
 }
 function playerStep(dt) {
   if (!player.dead) {
+    const ox = player.x, oy = player.y;
     if (ctl === 'net') { const n = player.net; if (n && n.ak === player.tps) { player.x = n.x; player.y = n.y; } if (n) { player.ang = n.ang; player.walk = n.walk; } }
     else playerMove(dt);
     player.cd -= dt; player.swing = Math.max(0, player.swing - dt); player.flash = Math.max(0, player.flash - dt);
     if (player.sweeping) { meleeSweep(); if (player.swing <= 0) player.sweeping = false; }
     const def = W[player.weapon ? player.weapon.k : 'fists'], kb = ctl === 'kb', blk = ctl !== 'net' && typeof NET !== 'undefined' && netUiBlocked();
-    if (!blk && (kb ? mouse.click : player.click) || (isAct('attack') && def.auto)) playerAttack();
+    const fire = !blk && ((kb ? mouse.click : player.click) || (isAct('attack') && def.auto)); if (fire) playerAttack();
     if (kb) mouse.click = false; else player.click = false;
+    if (Math.hypot(player.x - ox, player.y - oy) > .05 || fire || isAct('attack')) player.idle = 0; else player.idle += dt;
   }
 }
 // cooperativo: revivir, mantener a todos en pantalla
 function coopStep(dt) {
   const live = aliveP();
   for (const p of players) if (p.dead && !p.gone && live.length) { p.rev += dt; if (p.rev >= 10) { const q = live[0]; p.dead = false; p.rev = 0; p.x = q.x + 10; p.y = q.y; p.tps = ++tpC; resolve(p); p.weapon = null; p.stairLock = true; sfx('pickup'); pops.push({ x: p.x, y: p.y - 16, t: 1.4, txt: 'J' + (p.slot + 1) + ' VUELVE', c: PAD_PLAYER_COLORS[p.slot] }); } }
-  for (const p of live) { p.x = clamp(p.x, cam.x + 10, cam.x + VW - 10); p.y = clamp(p.y, cam.y + 10, cam.y + VH - 10); resolve(p); }
+  for (const p of live) { if (p.idle >= 6) continue; p.x = clamp(p.x, cam.x + 10, cam.x + VW - 10); p.y = clamp(p.y, cam.y + 10, cam.y + VH - 10); resolve(p); }
 }
 function update(dt) {
   clock += dt; tAcc += dt;
@@ -902,6 +909,7 @@ function update(dt) {
   // jugadores
   for (const p of players) withP(p, playerStep, dt);
   if (players.length > 1) coopStep(dt);
+  for (const e of enemies) if (!e.dead && e.x === e.x && solidAt(e.x, e.y)) resolve(e); // un enemigo (o su cuerpo) incrustado en una pared se vuelve a sacar: si no, la zona nunca se limpia
   // puertas y escaleras
   for (const d of doors) { if (d.open) continue; let near = players.some(p => !p.dead && Math.hypot(p.x - d.x, p.y - d.y) < 22); if (!near) for (const e of enemies) if (!e.dead && e.state === 'hunt' && e.down <= 0 && Math.hypot(e.x - d.x, e.y - d.y) < 22) { near = true; break; } if (near) openDoor(d); }
   if (car) { const o = car.open; car.want = players.some(p => !p.dead && Math.hypot(p.x - ((car.tx + 2) * TS + TS / 2), p.y - (car.ty * TS + TS / 2)) < 34) ? 1 : 0; car.open = clamp(o + (car.want ? 1 : -1) * dt * 4, 0, 1); if ((o === 0) !== (car.open === 0) || (o === 1) !== (car.open === 1)) sfx('swing'); }
@@ -944,8 +952,8 @@ function update(dt) {
   for (const p of pops) { p.t -= dt; p.y -= 14 * dt; } pops = pops.filter(p => p.t > 0);
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); }
   // salida
-  { const lv = aliveP(), R = car ? 12 : 18;
-    if (cleared && exitPos && lv.some(p => dist(p, exitPos) < R)) { if (lv.every(p => dist(p, exitPos) < 80)) winLevel(); else if (clock - (update.wt || -9) > 2) { update.wt = clock; setMsg('ESPERÁ A TU EQUIPO', 1.2); } } }
+  { const lv = activeP(), R = car ? 12 : 18;
+    if (cleared && exitPos && aliveP().some(p => dist(p, exitPos) < R)) { if (lv.every(p => dist(p, exitPos) < 80)) winLevel(); else if (clock - (update.wt || -9) > 2) { update.wt = clock; setMsg('ESPERÁ A TU EQUIPO', 1.2); } } }
   shake *= .88; if (shake < .1) shake = 0;
 }
 function afterBoss() { beginPlay(); setMsg('¡VOLVÉ AL AUTO!', 3); }
@@ -957,7 +965,7 @@ function render() {
   if (!lvl || state === 'menu') return;
   // cámara
   let tx, ty;
-  if (players.length > 1) { const lv = aliveP(), q = lv.length ? lv : players; tx = q.reduce((s, p) => s + p.x, 0) / q.length - VW / 2; ty = q.reduce((s, p) => s + p.y, 0) / q.length - VH / 2; }
+  if (players.length > 1) { const lv = activeP(), q = lv.length ? lv : players; tx = q.reduce((s, p) => s + p.x, 0) / q.length - VW / 2; ty = q.reduce((s, p) => s + p.y, 0) / q.length - VH / 2; }
   else { const wx = cam.x + mouse.x / SCALE, wy = cam.y + mouse.y / SCALE, kb = player.ctl === 'kb', ax = kb ? wx : player.x + Math.cos(player.ang) * player.aimD, ay = kb ? wy : player.y + Math.sin(player.ang) * player.aimD; tx = player.x + (ax - player.x) * .22 - VW / 2; ty = player.y + (ay - player.y) * .22 - VH / 2; }
   const mw = MW * TS, mh = MH * TS; tx = mw <= VW ? (mw - VW) / 2 : clamp(tx, 0, mw - VW); ty = mh <= VH ? (mh - VH) / 2 : clamp(ty, 0, mh - VH);
   cam.x += (tx - cam.x) * .15; cam.y += (ty - cam.y) * .15;
@@ -1549,6 +1557,7 @@ function bark() {
 function dispatch(code, acts) {
   if (acts.includes('mute')) { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; }
   if (state === 'play') {
+    if (player) player.idle = 0;
     if (acts.includes('attack')) { if (ctl === 'kb') mouse.click = true; else player.click = true; }
     if (acts.includes('pickup')) pickup();
     if (acts.includes('bark')) bark();

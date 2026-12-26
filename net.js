@@ -193,7 +193,7 @@ function netHostSend(now) {
 function netBuildSnap() {
   const r = netR, W0 = floors[curFloor];
   const s = { st: state, fl: curFloor, sc: score, k: kills, tt: total, cb: combo, mc: maxCombo, cl: cleared ? 1 : 0, ck: r(clock), sh: r(shake), ms: msgT > 0 ? 1 : 0 };
-  s.P = players.map(p => [r(p.x), r(p.y), r(p.ang), r(p.walk), p.dead ? 1 : 0, p.weapon ? p.weapon.k : '', p.weapon ? p.weapon.ammo : 0, r(p.swing), r(p.swingDur), r(p.swingAng), r(p.flash), Math.round(p.mana || 0), p.tps, r(p.rev), r(p.cd)]);
+  s.P = players.map(p => [r(p.x), r(p.y), r(p.ang), r(p.walk), p.dead ? 1 : 0, p.weapon ? p.weapon.k : '', p.weapon ? p.weapon.ammo : 0, r(p.swing), r(p.swingDur), r(p.swingAng), r(p.flash), Math.round(p.mana || 0), p.tps, r(p.rev), r(p.cd), r(Math.min(p.idle, 30))]);
   s.E = enemies.map(e => [r(e.x), r(e.y), r(e.ang), r(e.walk), e.dead ? 1 : 0, r(e.down), r(e.hurt || 0), e.hp, e.weapon, r(e.flash || 0), r(e.swingT || 0), r(e.atk || 0), r(e.reviveT || 0), r(e.dang || 0), e.beaten ? 1 : 0, e.state === 'hunt' ? 1 : 0, r(e.invuln || 0), e.c, e.revived ? 1 : 0, e.crushed ? 1 : 0]);
   s.I = items.map(i => [r(i.x), r(i.y), i.k, i.ammo, r(i.ang)]);
   s.B = bullets.map(b => [r(b.x), r(b.y), r(b.px), r(b.py), b.owner, b.col || '', b.fire ? 1 : 0, b.ball ? 1 : 0, r(b.vx), r(b.vy)]);
@@ -263,7 +263,7 @@ function netApplySnap(s) {
     const p = players[i]; if (!p) return; const mine = i === NET.me;
     if (mine) { if (a[12] !== p.tps) { p.x = a[0]; p.y = a[1]; p.tps = a[12]; } }
     else { if (p.tx === undefined || Math.hypot(p.x - a[0], p.y - a[1]) > 60) { p.x = a[0]; p.y = a[1]; p.tx = undefined; } netTarget(p, a[0], a[1]); p.ang = a[2]; p.walk = a[3]; }
-    p.dead = !!a[4]; p.weapon = a[5] ? { k: a[5], ammo: a[6] } : null; p.swing = a[7]; p.swingDur = a[8] || .15; p.swingAng = a[9]; p.flash = a[10]; p.mana = a[11]; p.rev = a[13]; p.cd = a[14];
+    p.dead = !!a[4]; p.weapon = a[5] ? { k: a[5], ammo: a[6] } : null; p.swing = a[7]; p.swingDur = a[8] || .15; p.swingAng = a[9]; p.flash = a[10]; p.mana = a[11]; p.rev = a[13]; p.cd = a[14]; p.idle = a[15] || 0;
   });
   while (enemies.length > s.E.length) enemies.pop();
   s.E.forEach((a, i) => {
