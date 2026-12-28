@@ -197,3 +197,33 @@ td:first-child{color:#19e3ff}
 #net-choose[hidden],#net-room[hidden],#net-guest-wait[hidden],#b-net-levels[hidden]{display:none!important}
 /* el botón de cuenta del sitio queda arriba a la derecha: el puntaje y el combo bajan para que no los tape */
 #hud-right{top:52px}
+
+/* ---------- controles táctiles (touch.js) ---------- */
+html.rot body{position:fixed;left:0;top:0;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
+html.rot #game{width:100%;height:100%}
+#touch{position:fixed;inset:0;z-index:4;pointer-events:none;display:none;opacity:var(--op,.75);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#touch.show{display:block}
+.tc-el{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(20,8,28,.72);border:calc(3*var(--u)) solid var(--c,#ff2d95);box-shadow:calc(3*var(--u)) calc(3*var(--u)) 0 rgba(0,0,0,.55);color:var(--c,#fff)}
+.tc-el.gone{display:none}
+.tc-el.off{opacity:.35}
+.tc-stick{width:calc(124*var(--u));height:calc(124*var(--u))}
+.tc-knob{display:block;width:calc(54*var(--u));height:calc(54*var(--u));border-radius:50%;background:var(--c);opacity:.85;border:calc(3*var(--u)) solid #f4f0e6;transform:translate(var(--kx,0px),var(--ky,0px))}
+.tc-btn{width:calc(var(--r)*2*var(--u));height:calc(var(--r)*2*var(--u))}
+.tc-btn svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.tc-btn.on,.tc-el.down.tc-btn{background:var(--c);color:#14081c}
+.tc-el.down{filter:brightness(1.35)}
+.tc-lbl{position:absolute;top:calc(100% + 3*var(--u));left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;color:#f4f0e6;text-shadow:2px 2px 0 #000;font:calc(7*var(--u)) 'Press Start 2P',monospace}
+#touch.edit{background:rgba(7,5,12,.72)}
+#touch.edit .tc-el{outline:2px dashed #ffe14d;outline-offset:3px;cursor:grab}
+#touch-bar{display:none;position:absolute;left:50%;top:10px;transform:translateX(-50%);pointer-events:auto;gap:10px;align-items:center;background:#0b0510;border:3px solid #ffe14d;padding:8px 12px;font-size:9px;white-space:nowrap}
+#touch.edit #touch-bar{display:flex}
+#touch-bar button{font-size:9px;padding:8px 10px}
+#touch-ctl{display:flex;flex-direction:column;gap:8px;max-width:760px;width:94vw;border:3px solid #19e3ff;background:rgba(20,8,28,.7);padding:12px}
+.tc-ttl{font-size:10px;color:#ffe14d}
+.tc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tc-lab{font-size:8px;opacity:.8;min-width:120px}
+.tc-grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tc-b{font-size:8px;padding:8px 10px;border-width:2px;box-shadow:3px 3px 0 #19e3ff}
+.tc-b.on{background:#ff2d95;color:#14081c}
+.tc-val{font-size:9px;min-width:48px;text-align:center}

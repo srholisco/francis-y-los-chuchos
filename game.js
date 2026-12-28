@@ -5,7 +5,8 @@ const $ = id => document.getElementById(id);
 const canvas = $('game'), ctx = canvas.getContext('2d');
 let VW = 700, VH = 400, SCALE = 2;
 function resize() {
-  SCALE = innerHeight / 400; VH = 400; VW = Math.ceil(innerWidth / SCALE);
+  const vw = typeof touchView === 'function' ? touchView() : { w: innerWidth, h: innerHeight }; // en el celular vertical se gira todo (touch.js)
+  SCALE = vw.h / 400; VH = 400; VW = Math.ceil(vw.w / SCALE);
   canvas.width = VW; canvas.height = VH; ctx.imageSmoothingEnabled = false;
 }
 addEventListener('resize', resize); resize();
@@ -509,7 +510,7 @@ function withP(p, fn, ...a) { const op = player, oc = ctl; player = p; ctl = p.c
 const aliveP = () => players.filter(p => !p.dead);
 const activeP = () => { const a = players.filter(p => !p.dead && p.idle < 6); return a.length ? a : aliveP(); }; // un compañero quieto más de 6 s no frena la cámara ni la salida
 function nearestAlive(x, y) { let b = null, bd = 1e9; for (const p of players) if (!p.dead) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; b = p; } } return b || players[0]; }
-function aimPt() { if (ctl === 'net') return player.net ? { x: player.net.ax, y: player.net.ay } : { x: player.x + 50, y: player.y }; return ctl === 'kb' ? { x: cam.x + mouse.x / SCALE, y: cam.y + mouse.y / SCALE } : { x: player.x + Math.cos(player.ang) * player.aimD, y: player.y + Math.sin(player.ang) * player.aimD }; }
+function aimPt() { if (ctl === 'net') return player.net ? { x: player.net.ax, y: player.net.ay } : { x: player.x + 50, y: player.y }; return ctl === 'kb' ? (typeof touchLive === 'function' && touchLive() ? { x: player.x + Math.cos(player.ang) * (player.aimD || 100), y: player.y + Math.sin(player.ang) * (player.aimD || 100) } : { x: cam.x + mouse.x / SCALE, y: cam.y + mouse.y / SCALE }) : { x: player.x + Math.cos(player.ang) * player.aimD, y: player.y + Math.sin(player.ang) * player.aimD }; }
 function startLevel(i) {
   lvlIdx = i; lvl = getLevel(i); ckpt = null;
   players = slotsNow().map(s => mkPlayer(s, 0, 0, null)); player = players[0]; ctl = player.ctl;
@@ -872,12 +873,17 @@ function updEnemy(e, dt) {
 function playerMove(dt) { // movimiento y puntería del jugador actual (teclado/mouse o mando)
   if (typeof NET !== 'undefined' && netUiBlocked()) return;
   let mx, my, mag = 1, idx = ctl === 'kb' ? -1 : +ctl.slice(3);
-  if (idx < 0) { mx = (isAct('right') ? 1 : 0) - (isAct('left') ? 1 : 0); my = (isAct('down') ? 1 : 0) - (isAct('up') ? 1 : 0); }
+  const ts = ctl === 'kb' && typeof touchState === 'function' ? touchState() : null; // palancas de la pantalla táctil
+  if (idx < 0) { mx = (isAct('right') ? 1 : 0) - (isAct('left') ? 1 : 0); my = (isAct('down') ? 1 : 0) - (isAct('up') ? 1 : 0); if (ts && ts.m > 0) { mx = ts.x; my = ts.y; mag = ts.m; } }
   else { const v = padMove(idx); mx = v.x; my = v.y; mag = Math.min(1, Math.hypot(mx, my)); }
   const m = Math.hypot(mx, my) || 1; const spd = isAct('run') ? 210 : 112;
   const k = (mx || my ? 1 : 0) * mag;
   moveEnt(player, mx / m * spd * dt * k, my / m * spd * dt * k); if (mx || my) player.walk += spd * dt * .22 * mag;
-  if (idx < 0) { const ap = aimPt(); player.ang = Math.atan2(ap.y - player.y, ap.x - player.x); }
+  if (idx < 0) {
+    if (ts && ts.aimOn) { player.ang = ts.ang; player.aimD = 50 + ts.am * 150; player.aimT = 0; }
+    else if (ts && ts.live) { player.aimT += dt; if ((mx || my) && player.aimT > .3) player.ang = turnToward(player.ang, Math.atan2(my, mx), dt * 10); }
+    else { const ap = aimPt(); player.ang = Math.atan2(ap.y - player.y, ap.x - player.x); }
+  }
   else {
     const a = padAim(idx); player.aimT += dt;
     if (a.m > 0) { player.ang = Math.atan2(a.y, a.x); player.aimD = 50 + a.m * 150; player.aimT = 0; }
@@ -966,7 +972,7 @@ function render() {
   // cámara
   let tx, ty;
   if (players.length > 1) { const lv = activeP(), q = lv.length ? lv : players; tx = q.reduce((s, p) => s + p.x, 0) / q.length - VW / 2; ty = q.reduce((s, p) => s + p.y, 0) / q.length - VH / 2; }
-  else { const wx = cam.x + mouse.x / SCALE, wy = cam.y + mouse.y / SCALE, kb = player.ctl === 'kb', ax = kb ? wx : player.x + Math.cos(player.ang) * player.aimD, ay = kb ? wy : player.y + Math.sin(player.ang) * player.aimD; tx = player.x + (ax - player.x) * .22 - VW / 2; ty = player.y + (ay - player.y) * .22 - VH / 2; }
+  else { const wx = cam.x + mouse.x / SCALE, wy = cam.y + mouse.y / SCALE, kb = player.ctl === 'kb' && !(typeof touchLive === 'function' && touchLive()), ax = kb ? wx : player.x + Math.cos(player.ang) * player.aimD, ay = kb ? wy : player.y + Math.sin(player.ang) * player.aimD; tx = player.x + (ax - player.x) * .22 - VW / 2; ty = player.y + (ay - player.y) * .22 - VH / 2; }
   const mw = MW * TS, mh = MH * TS; tx = mw <= VW ? (mw - VW) / 2 : clamp(tx, 0, mw - VW); ty = mh <= VH ? (mh - VH) / 2 : clamp(ty, 0, mh - VH);
   cam.x += (tx - cam.x) * .15; cam.y += (ty - cam.y) * .15;
   const sx = shake ? rand(-shake, shake) : 0, sy = shake ? rand(-shake, shake) : 0;
@@ -1009,7 +1015,7 @@ function render() {
   g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center';
   for (const p of pops) { g.globalAlpha = Math.min(1, p.t * 2); g.fillStyle = '#000'; g.fillText(p.txt, p.x + 1, p.y + 1); g.fillStyle = p.c; g.fillText(p.txt, p.x, p.y); } g.globalAlpha = 1;
   // mira
-  if ((state === 'play' || state === 'dead') && players.some(p => p.ctl === 'kb')) { const cx = cam.x + mouse.x / SCALE, cy = cam.y + mouse.y / SCALE, s = 5 + Math.sin(performance.now() / 120); g.strokeStyle = '#ff2d95'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, s, 0, 7); g.moveTo(cx - s - 3, cy); g.lineTo(cx - s + 2, cy); g.moveTo(cx + s - 2, cy); g.lineTo(cx + s + 3, cy); g.moveTo(cx, cy - s - 3); g.lineTo(cx, cy - s + 2); g.moveTo(cx, cy + s - 2); g.lineTo(cx, cy + s + 3); g.stroke(); }
+  if ((state === 'play' || state === 'dead') && players.some(p => p.ctl === 'kb') && !(typeof touchLive === 'function' && touchLive())) { const cx = cam.x + mouse.x / SCALE, cy = cam.y + mouse.y / SCALE, s = 5 + Math.sin(performance.now() / 120); g.strokeStyle = '#ff2d95'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, s, 0, 7); g.moveTo(cx - s - 3, cy); g.lineTo(cx - s + 2, cy); g.moveTo(cx + s - 2, cy); g.lineTo(cx + s + 3, cy); g.moveTo(cx, cy - s - 3); g.lineTo(cx, cy - s + 2); g.moveTo(cx, cy + s - 2); g.lineTo(cx, cy + s + 3); g.stroke(); }
 }
 function drawFloorObjects(g) {
   for (const z of floors[curFloor].zones || []) {
@@ -1193,7 +1199,7 @@ const KEY_NAMES = { ShiftLeft: 'SHIFT IZQ', ShiftRight: 'SHIFT DER', Space: 'ESP
 function keyName(c) { if (!c) return '—'; if (KEY_NAMES[c]) return KEY_NAMES[c]; if (c.startsWith('Key')) return c.slice(3); if (c.startsWith('Digit')) return c.slice(5); return c.replace(/^Numpad/, 'NUM ').toUpperCase(); }
 const modActive = a => !a.mod || modOn(a.mod);
 const actionsFor = c => ACTIONS.filter(a => modActive(a) && save.keys[a.id].includes(c));
-const isAct = id => ctl === 'kb' ? save.keys[id].some(c => c && keys[c]) : ctl === 'net' ? !!(player.net && player.net.h && player.net.h[id]) : padHeld(+ctl.slice(3), id);
+const isAct = id => ctl === 'kb' ? (save.keys[id].some(c => c && keys[c]) || (typeof touchHeld === 'function' && touchHeld(id))) : ctl === 'net' ? !!(player.net && player.net.h && player.net.h[id]) : padHeld(+ctl.slice(3), id);
 const bindLabel = id => keyName(save.keys[id].find(Boolean) || null);
 let capturing = null, returnTo = 'menu';
 function startCapture(id, slot) { capturing = { id, slot }; $('capture-what').textContent = ACTIONS.find(a => a.id === id).name + (slot ? ' (opción 2)' : ' (opción 1)'); $('capture').classList.add('show'); }
@@ -1231,7 +1237,7 @@ function renderControls() {
     [0, 1].forEach(slot => { const c = document.createElement('td'), b = document.createElement('button'), v = save.keys[a.id][slot]; b.textContent = keyName(v); if (!v) b.classList.add('empty'); b.onclick = () => startCapture(a.id, slot); c.appendChild(b); tr.appendChild(c); });
     t.appendChild(tr);
   });
-  renderModControls(); renderPads();
+  renderModControls(); renderPads(); if (typeof renderTouch === 'function') renderTouch();
 }
 function renderSettings() { const S = save.settings; $('m-bpm').value = S.bpm; $('v-bpm').textContent = S.bpm; $('m-key').value = S.key; $('m-mode').value = S.mode; $('m-dens').value = S.dens; buildProgOptions(); $('v-dens').textContent = S.dens; document.querySelectorAll('#m-genres button').forEach(b => b.classList.toggle('on', b.dataset.g === S.genre)); if (window.renderUserPresets) renderUserPresets(); applyEQ(); $('s-music').value = save.settings.music; $('s-sfx').value = save.settings.sfx; $('v-music').textContent = save.settings.music; $('v-sfx').textContent = save.settings.sfx; }
 $('s-music').addEventListener('input', e => { save.settings.music = +e.target.value; $('v-music').textContent = e.target.value; if (musicGain) musicGain.gain.value = save.settings.music / 100; });
@@ -1620,7 +1626,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); // primero: si algo falla en este cuadro, el bucle sigue
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  padEvents(padPoll()); if (typeof netTick === 'function') netTick();
+  padEvents(padPoll()); if (typeof netTick === 'function') netTick(); if (typeof touchTick === 'function') touchTick(dt);
   if (state === 'play' || state === 'dead') { if (state === 'play') update(dt); else { for (const e of enemies) if (e.dead) updEnemy(e, dt); for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; } parts = parts.filter(p => p.t > 0); shake *= .88; } }
   if (state === 'play') updateHUD();
   if (document.getElementById('settings').classList.contains('show')) beatDot();
