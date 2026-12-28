@@ -881,6 +881,7 @@ function playerMove(dt) { // movimiento y puntería del jugador actual (teclado/
   moveEnt(player, mx / m * spd * dt * k, my / m * spd * dt * k); if (mx || my) player.walk += spd * dt * .22 * mag;
   if (idx < 0) {
     if (ts && ts.aimOn) { player.ang = ts.ang; player.aimD = 50 + ts.am * 150; player.aimT = 0; }
+    else if (ts && ts.auto) { player.ang = ts.auto.ang; player.aimD = clamp(ts.auto.d, 40, 220); player.aimT = 0; }
     else if (ts && ts.live) { player.aimT += dt; if ((mx || my) && player.aimT > .3) player.ang = turnToward(player.ang, Math.atan2(my, mx), dt * 10); }
     else { const ap = aimPt(); player.ang = Math.atan2(ap.y - player.y, ap.x - player.x); }
   }
@@ -1239,10 +1240,19 @@ function renderControls() {
   });
   renderModControls(); renderPads(); if (typeof renderTouch === 'function') renderTouch();
 }
-function renderSettings() { const S = save.settings; $('m-bpm').value = S.bpm; $('v-bpm').textContent = S.bpm; $('m-key').value = S.key; $('m-mode').value = S.mode; $('m-dens').value = S.dens; buildProgOptions(); $('v-dens').textContent = S.dens; document.querySelectorAll('#m-genres button').forEach(b => b.classList.toggle('on', b.dataset.g === S.genre)); if (window.renderUserPresets) renderUserPresets(); applyEQ(); $('s-music').value = save.settings.music; $('s-sfx').value = save.settings.sfx; $('v-music').textContent = save.settings.music; $('v-sfx').textContent = save.settings.sfx; }
+function renderSettings() { const S = save.settings; $('m-bpm').value = S.bpm; $('v-bpm').textContent = S.bpm; $('m-key').value = S.key; $('m-mode').value = S.mode; $('m-dens').value = S.dens; buildProgOptions(); $('v-dens').textContent = S.dens; document.querySelectorAll('#m-genres button').forEach(b => b.classList.toggle('on', b.dataset.g === S.genre)); if (window.renderUserPresets) renderUserPresets(); applyEQ(); $('s-music').value = save.settings.music; $('s-sfx').value = save.settings.sfx; $('s-hud').value = $('n-hud').value = hudSize(); $('v-music').textContent = save.settings.music; $('v-sfx').textContent = save.settings.sfx; }
 $('s-music').addEventListener('input', e => { save.settings.music = +e.target.value; $('v-music').textContent = e.target.value; if (musicGain) musicGain.gain.value = save.settings.music / 100; });
 $('s-sfx').addEventListener('input', e => { save.settings.sfx = +e.target.value; $('v-sfx').textContent = e.target.value; if (sfxGain) sfxGain.gain.value = save.settings.sfx / 100; });
 $('s-music').addEventListener('change', persist);
+// tamaño del HUD (puntaje, nivel, arma, avisos); los controles táctiles tienen su propio tamaño
+const hudSize = () => Math.max(50, Math.min(200, Math.round(+save.settings.hud) || 100));
+const applyHud = () => document.documentElement.style.setProperty('--hs', hudSize() / 100);
+const setHud = v => { v = Math.max(50, Math.min(200, Math.round(+v) || 100)); save.settings.hud = v; $('s-hud').value = v; if (document.activeElement !== $('n-hud')) $('n-hud').value = v; applyHud(); };
+$('s-hud').addEventListener('input', e => setHud(e.target.value)); $('s-hud').addEventListener('change', persist);
+$('n-hud').addEventListener('input', e => { if (e.target.value !== '') setHud(e.target.value); });
+$('n-hud').addEventListener('change', e => { setHud(e.target.value); e.target.value = hudSize(); persist(); });
+$('n-hud').addEventListener('keydown', e => e.stopPropagation());
+applyHud();
 {
   const S = save.settings, names = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
   names.forEach((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; $('m-key').appendChild(o); });

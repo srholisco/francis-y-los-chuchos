@@ -3,14 +3,14 @@
    Dos palancas (mover / apuntar y disparar) y botones en pantalla, con tamaño, opacidad, lado, botones y posiciones
    personalizables. Si el celular está vertical se gira todo para jugar en horizontal.
    Se carga después de game.js: game.js solo llama a estas funciones si existen. */
-const T_DEF = { mode: 'auto', scale: 1, op: .75, swap: false, rot: true, fireAim: true, runToggle: true, hide: {}, pos: {}, sz: {} };
+const T_DEF = { mode: 'auto', scale: 1, op: .75, swap: false, rot: true, fireAim: true, runToggle: true, hide: {}, pos: {}, sz: {}, autoFull: true };
 /* posición inicial de cada control (fracción del ancho y del alto) */
 const T_POS = {
   ls: [.15, .54], rs: [.88, .62], attack: [.73, .85], pickup: [.65, .64], throw: [.79, .50], bark: [.60, .86], run: [.35, .86], pause: [.05, .24],
   spell: [.44, .66], spellnext: [.38, .52], fishcall: [.50, .52], fishparty: [.56, .66], cannon: [.32, .66]
 };
 const T_BTNS = [
-  { id: 'attack', lbl: 'ATACAR', r: 38, ic: 'M0 -9a9 9 0 1 0 .1 0M0 -12V-6M0 6V12M-12 0H-6M6 0H12' },
+  { id: 'attack', lbl: 'AUTO-ATAQUE', r: 38, ic: 'M0 -9a9 9 0 1 0 .1 0M0 -12V-6M0 6V12M-12 0H-6M6 0H12' },
   { id: 'pickup', lbl: 'RECOGER', r: 30, ic: 'M-8 2V8H8V2M0 -9V3M-4 -1L0 3L4 -1' },
   { id: 'throw', lbl: 'ARROJAR', r: 30, ic: 'M-9 7C-6 -6 4 -9 8 -3M3 -4L8 -3L7 2' },
   { id: 'bark', lbl: 'LADRAR', r: 30, ic: 'M-10 -8H10V4H2L-4 9V4H-10Z' },
@@ -39,12 +39,12 @@ const tBtnList = () => T_BTNS.filter(b => { const a = tAct(b.id); return a && mo
 
 /* ---------- lo que lee el juego ---------- */
 const touchLive = () => T.on && performance.now() - T.mouseAt > 4000;
-function touchHeld(id) { return id === 'attack' ? (T.btnHeld.attack || T.stickFire) : id === 'run' ? T.runOn : false; }
+function touchHeld(id) { return id === 'attack' ? ((T.btnHeld.attack && !!T.auto) || T.stickFire) : id === 'run' ? T.runOn : false; }
 function touchState() {
   const l = T.ls, r = T.rs, ml = Math.hypot(l.x, l.y), mr = Math.hypot(r.x, r.y), dz = .16;
   return {
     x: ml > dz ? l.x / ml : 0, y: ml > dz ? l.y / ml : 0, m: ml > dz ? Math.min(1, (ml - dz) / (1 - dz) * 1.25) : 0,
-    aimOn: mr > .28, ang: Math.atan2(r.y, r.x), am: Math.min(1, mr), live: touchLive()
+    aimOn: mr > .28, ang: Math.atan2(r.y, r.x), am: Math.min(1, mr), live: touchLive(), auto: T.auto
   };
 }
 
@@ -112,7 +112,7 @@ function tDown(e, id, el) {
   el.classList.add('down');
   if (id === 'ls' || id === 'rs') { T[id].id = e.pointerId; tStickVec(id, e); return; }
   T.down[id] = e.pointerId;
-  if (id === 'attack') { T.btnHeld.attack = true; T.fireT = .16; dispatchFor('kb', null, ['attack']); }
+  if (id === 'attack') { T.btnHeld.attack = true; T.fireT = 0; tAuto(); }
   else if (id === 'run') { if (tcfg().runToggle) { T.runOn = !T.runOn; el.classList.toggle('on', T.runOn); } else T.runOn = true; }
   else dispatchFor('kb', null, [id]);
 }
@@ -139,6 +139,15 @@ function tRelease() {
   T.down = {}; T.btnHeld.attack = false; T.stickFire = false; if (!tcfg().runToggle) T.runOn = false;
   for (const id in T.els) { const e = T.els[id]; e.classList.remove('down'); if (e.classList.contains('tc-stick')) { e.style.setProperty('--kx', '0px'); e.style.setProperty('--ky', '0px'); } }
 }
+/* auto-ataque: apunta solo al enemigo más cercano que se ve y, si hay uno al alcance, ataca */
+function tAuto() {
+  T.auto = null; if (!T.btnHeld.attack || typeof players === 'undefined') return;
+  const me = players.find(p => p.ctl === 'kb' && !p.dead); if (!me || !enemies) return;
+  const def = W[me.weapon ? me.weapon.k : 'fists'] || W.fists, range = def.melee ? (def.range || 20) + 34 : def.grenade ? 190 : Math.min(300, (def.speed || 300) * (def.life || 1));
+  let best = null, bd = range;
+  for (const e of enemies) { if (!targetable(e)) continue; const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < bd && los(me.x, me.y, e.x, e.y)) { best = e; bd = d; } }
+  if (best) T.auto = { ang: Math.atan2(best.y - me.y, best.x - me.x), d: bd };
+}
 function touchTick(dt) {
   T.on = tOn();
   const want = T.edit || (T.on && state === 'play' && !document.querySelector('.screen.show'));
@@ -148,8 +157,8 @@ function touchTick(dt) {
   if (sig !== T.sig) { T.sig = sig; tBuild(); L_.classList.toggle('show', want); L_.classList.toggle('edit', T.edit); }
   if (T.edit) return;
   const c = tcfg(), aiming = c.fireAim && Math.hypot(T.rs.x, T.rs.y) > .5;
-  T.stickFire = aiming;
-  if (T.btnHeld.attack || aiming) { T.fireT -= dt; if (T.fireT <= 0) { T.fireT = .12; dispatchFor('kb', null, ['attack']); } }
+  T.stickFire = aiming; tAuto();
+  if ((T.btnHeld.attack && T.auto) || aiming) { T.fireT -= dt; if (T.fireT <= 0) { T.fireT = .12; dispatchFor('kb', null, ['attack']); } }
 }
 
 /* ---------- editar posiciones, tamaño y opacidad ---------- */
@@ -189,6 +198,7 @@ function renderTouch() {
   row('LADOS', btn(c.swap ? 'INVERTIDOS (ZURDO)' : 'NORMALES', c.swap, () => { c.swap = !c.swap; }));
   row('DISPARAR', btn(c.fireAim ? 'AL APUNTAR CON LA PALANCA' : 'SOLO CON EL BOTÓN', c.fireAim, () => { c.fireAim = !c.fireAim; }));
   row('CORRER', btn(c.runToggle ? 'TOCAR PARA ACTIVAR / DESACTIVAR' : 'MANTENER APRETADO', c.runToggle, () => { c.runToggle = !c.runToggle; T.runOn = false; }));
+  row('AL EMPEZAR', btn(c.autoFull ? 'PANTALLA COMPLETA AUTOMÁTICA' : 'SIN PANTALLA COMPLETA', c.autoFull, () => { c.autoFull = !c.autoFull; }));
   row('PANTALLA VERTICAL', btn(c.rot ? 'GIRAR PARA JUGAR EN HORIZONTAL' : 'NO GIRAR', c.rot, () => { c.rot = !c.rot; }));
   row('BOTONES', ...tBtnList().map(b => btn(b.lbl, !c.hide[b.id], () => { c.hide[b.id] = !c.hide[b.id]; })));
   const acts = [btn('EDITAR POSICIONES', false, () => { tEditStart(); }), btn('RESTABLECER POSICIONES Y TAMAÑOS', false, () => { c.pos = {}; c.sz = {}; }), btn('PANTALLA COMPLETA', false, () => { tFull(); })];
@@ -197,9 +207,14 @@ function renderTouch() {
 }
 
 /* ---------- arranque ---------- */
+/* la página es el juego: sin zoom ni scroll (solo se desplazan los menús largos) */
+const tInMenu = t => !!(t && t.closest && t.closest('.screen'));
+addEventListener('touchmove', e => { if (!tInMenu(e.target) || e.touches.length > 1) e.preventDefault(); }, { passive: false });
+for (const n of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(n, e => e.preventDefault());
+addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+addEventListener('pointerup', e => { if (e.pointerType === 'touch' && !T.triedFull && T.on && tcfg().autoFull && !document.fullscreenElement) { T.triedFull = true; tFull(); } });
 addEventListener('pointermove', tMove);
 addEventListener('pointerup', tUp); addEventListener('pointercancel', tUp);
 addEventListener('resize', () => { tApply(); }); addEventListener('orientationchange', () => setTimeout(() => { tApply(); if (typeof resize === 'function') resize(); }, 150));
-addEventListener('gesturestart', e => { if (T.vis) e.preventDefault(); });
 addEventListener('keydown', e => { if (T.edit && e.code === 'Escape') { e.preventDefault(); tEditEnd(); } });
 tBuild(); tApply(); if (typeof resize === 'function') resize();
