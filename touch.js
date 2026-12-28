@@ -3,7 +3,7 @@
    Dos palancas (mover / apuntar y disparar) y botones en pantalla, con tamaño, opacidad, lado, botones y posiciones
    personalizables. Si el celular está vertical se gira todo para jugar en horizontal.
    Se carga después de game.js: game.js solo llama a estas funciones si existen. */
-const T_DEF = { mode: 'auto', scale: 1, op: .75, swap: false, rot: true, fireAim: true, runToggle: true, hide: {}, pos: {} };
+const T_DEF = { mode: 'auto', scale: 1, op: .75, swap: false, rot: true, fireAim: true, runToggle: true, hide: {}, pos: {}, sz: {} };
 /* posición inicial de cada control (fracción del ancho y del alto) */
 const T_POS = {
   ls: [.15, .54], rs: [.88, .62], attack: [.73, .85], pickup: [.65, .64], throw: [.79, .50], bark: [.60, .86], run: [.35, .86], pause: [.05, .24],
@@ -33,6 +33,7 @@ const tOn = () => { const m = tcfg().mode; return m === 'always' || (m === 'auto
 const tRot = () => tcfg().rot && innerHeight > innerWidth && tCoarse();
 function touchView() { const rot = tRot(); return { rot, w: rot ? innerHeight : innerWidth, h: rot ? innerWidth : innerHeight }; }
 const tLocal = e => (tRot() ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY });
+const tU = id => T.u * ((tcfg().sz || {})[id] || 1);
 const tAct = id => ACTIONS.find(a => a.id === id);
 const tBtnList = () => T_BTNS.filter(b => { const a = tAct(b.id); return a && modActive(a); });
 
@@ -53,7 +54,7 @@ function tApply() {
   document.documentElement.classList.toggle('rot', v.rot);
   b.style.width = v.rot ? v.w + 'px' : ''; b.style.height = v.rot ? v.h + 'px' : '';
   T.u = Math.max(.5, v.h / 400) * c.scale;
-  const L = $('touch'); if (L) { L.style.setProperty('--u', T.u + 'px'); L.style.setProperty('--op', T.edit ? 1 : c.op); }
+  const L = $('touch'); if (L) { L.style.setProperty('--u', T.u + 'px'); L.style.setProperty('--op', c.op); }
   tLayout();
 }
 function tFull() {
@@ -67,7 +68,7 @@ function tPos(id) { const c = tcfg(), p = c.pos[id] || T_POS[id] || [.5, .5]; re
 function tLayout() {
   for (const id in T.els) {
     const e = T.els[id], p = tPos(id), hid = !!tcfg().hide[id];
-    e.style.left = p[0] * 100 + '%'; e.style.top = p[1] * 100 + '%';
+    e.style.left = p[0] * 100 + '%'; e.style.top = p[1] * 100 + '%'; e.style.setProperty('--u', tU(id) + 'px'); e.classList.toggle('sel', T.edit && T.sel === id);
     e.classList.toggle('gone', hid && !T.edit); e.classList.toggle('off', hid && T.edit);
   }
 }
@@ -85,23 +86,27 @@ function tBuild() {
     e.onpointerdown = ev => tDown(ev, b.id, e);
   }
   const bar = document.createElement('div'); bar.id = 'touch-bar';
-  bar.innerHTML = '<span>ARRASTRÁ CADA CONTROL A DONDE QUIERAS</span><button id="tb-reset">RESTABLECER</button><button id="tb-done">LISTO</button>';
+  bar.innerHTML = '<span>ARRASTRÁ CADA CONTROL A DONDE QUIERAS</span><div class="tb-r"><span>TAMAÑO</span><button data-k="scale" data-d="-1">−</button><b id="tb-scale"></b><button data-k="scale" data-d="1">+</button>' +
+    '<span>OPACIDAD</span><button data-k="op" data-d="-1">−</button><b id="tb-op"></b><button data-k="op" data-d="1">+</button></div>' +
+    '<div class="tb-r"><span id="tb-selname">TOCÁ UN CONTROL PARA CAMBIARLE EL TAMAÑO</span><button data-k="sel" data-d="-1">−</button><b id="tb-sel"></b><button data-k="sel" data-d="1">+</button></div>' +
+    '<div class="tb-r"><button id="tb-reset">RESTABLECER</button><button id="tb-done">LISTO</button></div>';
   L_.appendChild(bar);
-  $('tb-reset').onclick = () => { tcfg().pos = {}; tSave(); tLayout(); };
+  $('tb-reset').onclick = () => { const c = tcfg(); c.pos = {}; c.sz = {}; tSave(); tApply(); tBar(); };
   $('tb-done').onclick = () => tEditEnd();
-  for (const id of ['tb-reset', 'tb-done']) $(id).onpointerdown = e => e.stopPropagation();
+  bar.querySelectorAll('button').forEach(b => { b.onpointerdown = e => e.stopPropagation(); if (b.dataset.k) b.onclick = () => tStep(b.dataset.k, +b.dataset.d); });
+  tBar();
   tApply();
   T.runOn = T.runOn && !!T.els.run; if (T.els.run) T.els.run.classList.toggle('on', T.runOn);
 }
 function tStickVec(id, e) {
-  const el = T.els[id], p = tLocal(e), v = touchView(), c = tPos(id), R = 62 * T.u;
+  const el = T.els[id], p = tLocal(e), v = touchView(), c = tPos(id), R = 62 * tU(id);
   let dx = (p.x - c[0] * v.w) / R, dy = (p.y - c[1] * v.h) / R; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
   const s = T[id]; s.x = dx; s.y = dy;
-  el.style.setProperty('--kx', dx * 40 * T.u + 'px'); el.style.setProperty('--ky', dy * 40 * T.u + 'px');
+  el.style.setProperty('--kx', dx * 40 * tU(id) + 'px'); el.style.setProperty('--ky', dy * 40 * tU(id) + 'px');
 }
 function tDown(e, id, el) {
   e.preventDefault(); e.stopPropagation();
-  if (T.edit) { const p = tLocal(e), v = touchView(), c = tPos(id); T.drag = { id, pid: e.pointerId, ox: p.x - c[0] * v.w, oy: p.y - c[1] * v.h }; try { el.setPointerCapture(e.pointerId); } catch (_) {} return; }
+  if (T.edit) { T.sel = id; tLayout(); tBar(); const p = tLocal(e), v = touchView(), c = tPos(id); T.drag = { id, pid: e.pointerId, ox: p.x - c[0] * v.w, oy: p.y - c[1] * v.h }; try { el.setPointerCapture(e.pointerId); } catch (_) {} return; }
   if (typeof initAudio === 'function') initAudio();
   try { el.setPointerCapture(e.pointerId); } catch (_) {}
   el.classList.add('down');
@@ -147,13 +152,27 @@ function touchTick(dt) {
   if (T.btnHeld.attack || aiming) { T.fireT -= dt; if (T.fireT <= 0) { T.fireT = .12; dispatchFor('kb', null, ['attack']); } }
 }
 
-/* ---------- editar posiciones ---------- */
+/* ---------- editar posiciones, tamaño y opacidad ---------- */
+function tStep(k, d) {
+  const c = tcfg();
+  if (k === 'scale') c.scale = Math.max(.6, Math.min(1.6, Math.round((c.scale + d * .1) * 100) / 100));
+  else if (k === 'op') c.op = Math.max(.3, Math.min(1, Math.round((c.op + d * .1) * 100) / 100));
+  else if (T.sel) { c.sz = c.sz || {}; c.sz[T.sel] = Math.max(.5, Math.min(2, Math.round(((c.sz[T.sel] || 1) + d * .1) * 100) / 100)); }
+  tSave(); tApply(); tBar();
+}
+function tBar() {
+  const c = tcfg(), g = id => $(id); if (!g('tb-scale')) return;
+  g('tb-scale').textContent = Math.round(c.scale * 100) + '%'; g('tb-op').textContent = Math.round(c.op * 100) + '%';
+  const a = T.sel && (tAct(T.sel) || { name: T.sel === 'ls' ? 'Palanca de mover' : 'Palanca de apuntar' });
+  g('tb-selname').textContent = a ? (a.name || '').toUpperCase().slice(0, 22) : 'TOCÁ UN CONTROL PARA CAMBIARLE EL TAMAÑO';
+  g('tb-sel').textContent = a ? Math.round(((c.sz || {})[T.sel] || 1) * 100) + '%' : '—';
+}
 function tEditStart() {
-  T.edit = true; T.sig = ''; document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); $('hud').classList.add('hidden');
+  T.edit = true; T.sel = null; T.sig = ''; document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); $('hud').classList.add('hidden');
   if (!L_) tBuild(); tRelease(); tBuild(); T.vis = true; L_.classList.add('show', 'edit'); tApply();
 }
 function tEditEnd() {
-  T.edit = false; T.vis = false; T.sig = ''; L_.classList.remove('show', 'edit'); tSave(); tApply(); showScreen('controls');
+  T.edit = false; T.sel = null; T.vis = false; T.sig = ''; L_.classList.remove('show', 'edit'); tSave(); tApply(); showScreen('controls');
 }
 
 /* ---------- ajustes (pantalla CONTROLES) ---------- */
@@ -165,14 +184,14 @@ function renderTouch() {
   box.appendChild(mk('div', 'tc-ttl', 'CONTROLES TÁCTILES · CELULAR Y TABLET'));
   row('MOSTRAR', ...[['auto', 'AUTOMÁTICO'], ['always', 'SIEMPRE'], ['never', 'NUNCA']].map(([v, t]) => btn(t, c.mode === v, () => { c.mode = v; })));
   const step = (key, lo, hi, st, fmt) => [btn('−', false, () => { c[key] = Math.max(lo, Math.round((c[key] - st) * 100) / 100); }), mk('b', 'tc-val', fmt(c[key])), btn('+', false, () => { c[key] = Math.min(hi, Math.round((c[key] + st) * 100) / 100); })];
-  row('TAMAÑO', ...step('scale', .6, 1.6, .1, v => Math.round(v * 100) + '%'));
+  row('TAMAÑO (TODOS)', ...step('scale', .6, 1.6, .1, v => Math.round(v * 100) + '%'));
   row('OPACIDAD', ...step('op', .3, 1, .1, v => Math.round(v * 100) + '%'));
   row('LADOS', btn(c.swap ? 'INVERTIDOS (ZURDO)' : 'NORMALES', c.swap, () => { c.swap = !c.swap; }));
   row('DISPARAR', btn(c.fireAim ? 'AL APUNTAR CON LA PALANCA' : 'SOLO CON EL BOTÓN', c.fireAim, () => { c.fireAim = !c.fireAim; }));
   row('CORRER', btn(c.runToggle ? 'TOCAR PARA ACTIVAR / DESACTIVAR' : 'MANTENER APRETADO', c.runToggle, () => { c.runToggle = !c.runToggle; T.runOn = false; }));
   row('PANTALLA VERTICAL', btn(c.rot ? 'GIRAR PARA JUGAR EN HORIZONTAL' : 'NO GIRAR', c.rot, () => { c.rot = !c.rot; }));
   row('BOTONES', ...tBtnList().map(b => btn(b.lbl, !c.hide[b.id], () => { c.hide[b.id] = !c.hide[b.id]; })));
-  const acts = [btn('EDITAR POSICIONES', false, () => { tEditStart(); }), btn('RESTABLECER POSICIONES', false, () => { c.pos = {}; }), btn('PANTALLA COMPLETA', false, () => { tFull(); })];
+  const acts = [btn('EDITAR POSICIONES', false, () => { tEditStart(); }), btn('RESTABLECER POSICIONES Y TAMAÑOS', false, () => { c.pos = {}; c.sz = {}; }), btn('PANTALLA COMPLETA', false, () => { tFull(); })];
   row('', ...acts);
   box.appendChild(mk('div', 'tiny', 'Palanca izquierda: mover. Palanca derecha: apuntar y disparar. Los controles aparecen al jugar en una pantalla táctil.'));
 }
