@@ -455,28 +455,60 @@ function los(ax, ay, bx, by) {
 }
 
 /* ---------- construcción de nivel ---------- */
-function withStreet(rows0) {
+/* la calle, el auto y la puerta de entrada cambian de lugar según el nivel: lado (abajo, derecha, arriba, izquierda), posición de la puerta y del auto */
+const STREET_SIDES = ['b', 'r', 't', 'l', 'b', 't', 'l', 'r', 't', 'b', 'l', 'r', 't', 'l', 'b'];
+const STREET_XF = { b: { swap: 0, fx: 0, fy: 0 }, t: { swap: 0, fx: 0, fy: 1 }, r: { swap: 1, fx: 0, fy: 0 }, l: { swap: 1, fx: 1, fy: 0 } }; // del marco de la calle (u a lo largo, k hacia afuera) al mapa
+function streetPlan(i) {
+  const n = typeof i === 'number' ? i : [...String(i)].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) % 9973, 7);
+  return { side: STREET_SIDES[n % STREET_SIDES.length], carRight: n % 3 === 1, off: [6, 4, 7, 5][n % 4] };
+}
+function withStreet(rows0, plan) {
+  plan = plan || { side: 'b', carRight: false, off: 6 };
   const Wd = Math.max(...rows0.map(r => r.length)), H = rows0.length, R = rows0.map(r => [...r.padEnd(Wd, '#')]);
-  let px = (Wd / 2) | 0; R.forEach(r => r.forEach((c, x) => { if (c === 'P') px = x; }));
+  let px = (Wd / 2) | 0, py = H - 2, hasP = false; R.forEach((r, y) => r.forEach((c, x) => { if (c === 'P') { px = x; py = y; hasP = true; } }));
   R.forEach(r => r.forEach((c, x) => { if (c === 'P' || c === 'X') r[x] = '.'; }));
   const free = (x, y) => y >= 0 && y < H && x >= 0 && x < Wd && R[y][x] === '.';
-  let ex = -1, bd = 1e9;
-  for (let pass = 0; pass < 2 && ex < 0; pass++) for (let x = 2; x <= Wd - 3; x++) {
-    if (R[H - 1][x] !== '#' || R[H - 1][x - 1] !== '#' || R[H - 1][x + 1] !== '#') continue;
-    if (!(pass === 0 ? free(x - 1, H - 2) && free(x, H - 2) && free(x + 1, H - 2) && free(x, H - 3) : free(x, H - 2))) continue;
-    const d = Math.abs(x - px); if (d < bd) { bd = d; ex = x; }
-  }
-  if (ex < 0) { ex = clamp(px, 2, Wd - 3); R[H - 2][ex] = '.'; }
-  R[H - 1][ex] = 'd';
-  for (let k = 0; k < 6; k++) { const row = Array(Wd).fill(k === 5 ? '#' : ','); row[0] = row[Wd - 1] = '#'; R.push(row); }
-  const cx = clamp(ex - 6, 1, Wd - 5);
-  for (let dy = 1; dy <= 2; dy++) for (let dx = 0; dx < 4; dx++) R[H + dy][cx + dx] = '%';
-  R[H + 1][cx + 2] = ','; R[H + 2][cx + 2] = 'P';
-  return { rows: R.map(r => r.join('')), meta: { car: { tx: cx, ty: H + 1 }, walkRow: H } };
+  const cell = (s, u, dp) => s === 'b' ? [u, H - 1 - dp] : s === 't' ? [u, dp] : s === 'l' ? [dp, u] : [Wd - 1 - dp, u];
+  const ok = (s, u, dp) => { const [x, y] = cell(s, u, dp); return free(x, y); };
+  // zona alcanzable desde el inicio original (para que la puerta nueva nunca quede encerrada)
+  const reach = new Set(); { const sx = hasP ? px : (Wd / 2) | 0, sy = hasP ? py : H - 2, q = [[sx, sy]]; reach.add(sy * Wd + sx);
+    while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= Wd || ny >= H || reach.has(ny * Wd + nx)) continue; const ch = R[ny][nx]; if (ch === '#' || ch === 'c' || ch === 'o') continue; reach.add(ny * Wd + nx); q.push([nx, ny]); } } }
+  const foes = []; R.forEach((r, y) => r.forEach((ch, x) => { if (ETYPE[ch]) foes.push([x, y]); }));
+  const findDoor = s => {
+    const L = (s === 'b' || s === 't') ? Wd : H, pu = (s === 'b' || s === 't') ? px : py; let eu = -1, bd = 1e9;
+    for (let pass = 0; pass < 2 && eu < 0; pass++) for (let u = 2; u <= L - 3; u++) {
+      const [wx, wy] = cell(s, u, 0), [ax, ay] = cell(s, u - 1, 0), [bx, by] = cell(s, u + 1, 0);
+      if (R[wy][wx] !== '#' || R[ay][ax] !== '#' || R[by][bx] !== '#') continue;
+      if (!(pass === 0 ? ok(s, u - 1, 1) && ok(s, u, 1) && ok(s, u + 1, 1) && ok(s, u, 2) : ok(s, u, 1))) continue;
+      const [ix, iy] = cell(s, u, 1); if (!reach.has(iy * Wd + ix)) continue;
+      let d = Math.abs(u - pu); if (foes.some(([fx, fy]) => Math.abs(fx - ix) + Math.abs(fy - iy) < 6)) d += 60;
+      if (d < bd) { bd = d; eu = u; }
+    }
+    return eu;
+  };
+  let side = plan.side, eu = findDoor(side);
+  if (eu < 0) for (const s of ['b', 'r', 't', 'l']) { if (s === plan.side) continue; eu = findDoor(s); if (eu >= 0) { side = s; break; } }
+  if (eu < 0) { side = 'b'; eu = clamp(px, 2, Wd - 3); R[H - 2][eu] = '.'; }
+  { const [dx, dy] = cell(side, eu, 0); R[dy][dx] = 'd'; }
+  const horiz = side === 'b' || side === 't', L = horiz ? Wd : H;
+  const S = []; for (let k = 0; k < 6; k++) { const row = Array(L).fill(k === 5 ? '#' : ','); row[0] = row[L - 1] = '#'; S.push(row); }
+  const cu = clamp(plan.carRight ? eu + plan.off - 3 : eu - plan.off, 1, L - 5);
+  for (let k = 1; k <= 2; k++) for (let d = 0; d < 4; d++) S[k][cu + d] = '%';
+  S[1][cu + 2] = ','; S[2][cu + 2] = 'P';
+  let out, dxs = 0, dys = 0;
+  if (side === 'b') out = R.concat(S);
+  else if (side === 't') { out = S.slice().reverse().concat(R); dys = 6; }
+  else if (side === 'r') out = R.map((r, y) => r.concat(S.map(s => s[y])));
+  else { out = R.map((r, y) => S.slice().reverse().map(s => s[y]).concat(r)); dxs = 6; }
+  const MWn = out[0].length, MHn = out.length;
+  const toMap = (u, k) => side === 'b' ? [u, H + k] : side === 't' ? [u, 5 - k] : side === 'r' ? [Wd + k, u] : [5 - k, u];
+  const c1 = toMap(cu, 1), c2 = toMap(cu + 3, 2), g = toMap(cu + 2, 1), xf = STREET_XF[side];
+  const car = { tx: Math.min(c1[0], c2[0]), ty: Math.min(c1[1], c2[1]), w: xf.swap ? 2 : 4, h: xf.swap ? 4 : 2, gx: g[0], gy: g[1], xf, cu };
+  return { rows: out.map(r => r.join('')), meta: { car, side, xf, cu, H, Wd, shift: { x: dxs, y: dys } } };
 }
 function buildFloor(rows0, meta) {
   const Wd = Math.max(...rows0.map(r => r.length)); const rows = rows0.map(r => r.padEnd(Wd, '#'));
-  const f = { MW: Wd, MH: rows.length, grid: new Uint8Array(Wd * rows.length), enemies: [], items: [], bullets: [], thrown: [], grenades: [], exitPos: null, stairs: [], doors: [], barrels: [], civs: [], zones: [], spawns: [], start: null, out: new Uint8Array(Wd * rows.length), car: meta ? { tx: meta.car.tx, ty: meta.car.ty, open: 0, want: 0 } : null, walkRow: meta ? meta.walkRow : -1 };
+  const f = { MW: Wd, MH: rows.length, grid: new Uint8Array(Wd * rows.length), enemies: [], items: [], bullets: [], thrown: [], grenades: [], exitPos: null, stairs: [], doors: [], barrels: [], civs: [], zones: [], spawns: [], start: null, out: new Uint8Array(Wd * rows.length), car: meta ? { ...meta.car, open: 0, want: 0 } : null, street: meta || null };
   rows.forEach((row, y) => [...row].forEach((c, x) => {
     const cx = x * TS + TS / 2, cy = y * TS + TS / 2, i = y * Wd + x;
     if (c === '#') f.grid[i] = 1; else if (c === 'c') f.grid[i] = 2;
@@ -516,7 +548,7 @@ function startLevel(i) {
   players = slotsNow().map(s => mkPlayer(s, 0, 0, null)); player = players[0]; ctl = player.ctl;
   const maps = lvl.floors || [lvl.map];
   floors = []; curFloor = 0; grid = null;
-  maps.forEach((rows, fi) => { if (fi === 0) { const st = withStreet(rows); floors.push(buildFloor(st.rows, st.meta)); } else floors.push(buildFloor(rows)); });
+  maps.forEach((rows, fi) => { if (fi === 0) { const st = withStreet(rows, streetPlan(i)); floors.push(buildFloor(st.rows, st.meta)); } else floors.push(buildFloor(rows)); });
   let startFloor = 0; exitFloor = 0;
   floors.forEach((f, fi) => { if (f.start) { startFloor = fi; players.forEach((p, i) => { p.x = f.start.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 13; p.y = f.start.y + (i > 1 ? 8 : 0); }); } if (f.exitPos) exitFloor = fi; });
   for (let fi = 0; fi < floors.length - 1; fi++) {
@@ -524,7 +556,7 @@ function startLevel(i) {
     ups.forEach((u, k) => { const d = downs[k]; if (d) { u.to = { floor: fi + 1, x: d.x, y: d.y }; d.to = { floor: fi, x: u.x, y: u.y }; } });
   }
   musicRoot = lvl.pal.root || 0; musicOn = true;
-  floors.forEach((f, fi) => { f.zones = (lvl.zones || []).filter(z => z.floor === fi); });
+  floors.forEach((f, fi) => { const sh = f.street && f.street.shift || { x: 0, y: 0 }; f.zones = (lvl.zones || []).filter(z => z.floor === fi).map(z => (sh.x || sh.y) ? { ...z, x0: z.x0 + sh.x, x1: z.x1 + sh.x, y0: z.y0 + sh.y, y1: z.y1 + sh.y, sign: z.sign && [z.sign[0] + sh.x, z.sign[1] + sh.y] } : z); });
   floors.forEach((f, fi) => { const L = buildLayers(f); f.layer = L.layer; f.blood = L.blood; });
   total = floors.reduce((n, f) => n + f.enemies.length, 0); kills = 0; score = 0; combo = 0; comboT = 0; maxCombo = 0; cleared = false; comboPts = 0; clock = 0; shake = 0; tAcc = 0;
   bossBeaten = false; pendingScene = 0;
@@ -565,10 +597,14 @@ function buildLayers(f) {
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     const v = grid[y * MW + x], px = x * TS, py = y * TS;
     if (f.out[y * MW + x]) { // calle
-      const sw = y === f.walkRow; g.fillStyle = sw ? ((x + y) % 2 ? '#7a7a88' : '#70707e') : ((x + y) % 2 ? '#25252d' : '#2a2a33'); g.fillRect(px, py, TS, TS);
-      g.fillStyle = sw ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.04)'; if (sw) { g.fillRect(px, py + TS - 1, TS, 1); g.fillRect(px + TS - 1, py, 1, TS); } else for (let i = 0; i < 5; i++) g.fillRect(px + (rnd() * TS | 0), py + (rnd() * TS | 0), 2, 2);
-      if (f.car && y > f.walkRow && y <= f.walkRow + 2 && (x === f.car.tx - 1 || x === f.car.tx + 4)) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x === f.car.tx - 1 ? px + TS - 2 : px, py, 2, TS); }
-      if (y === f.walkRow + 4 && x % 2 === 0) { g.fillStyle = 'rgba(255,220,80,.5)'; g.fillRect(px + 4, py + TS - 5, TS - 4, 2); }
+      const S = f.street, k = S ? (S.side === 'b' ? y - S.H : S.side === 't' ? 5 - y : S.side === 'r' ? x - S.Wd : 5 - x) : 0, u = S ? (S.side === 'b' || S.side === 't' ? x : y) : x, sw = k === 0;
+      g.fillStyle = sw ? ((x + y) % 2 ? '#7a7a88' : '#70707e') : ((x + y) % 2 ? '#25252d' : '#2a2a33'); g.fillRect(px, py, TS, TS);
+      if (!sw) { g.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 5; i++) g.fillRect(px + (rnd() * TS | 0), py + (rnd() * TS | 0), 2, 2); }
+      if (S) { g.save(); g.translate(px, py); xfTile(g, S.xf, TS, TS);
+        if (sw) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, TS - 1, TS, 1); g.fillRect(TS - 1, 0, 1, TS); }
+        if (f.car && k >= 1 && k <= 2 && (u === S.cu - 1 || u === S.cu + 4)) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(u === S.cu - 1 ? TS - 2 : 0, 0, 2, TS); }
+        if (k === 4 && u % 2 === 0) { g.fillStyle = 'rgba(255,220,80,.5)'; g.fillRect(4, TS - 5, TS - 4, 2); }
+        g.restore(); }
     } else if (v !== 1) { // piso
       g.fillStyle = (x + y) % 2 ? P.f1 : P.f2; g.fillRect(px, py, TS, TS);
       g.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 5; i++) g.fillRect(px + (rnd() * TS | 0), py + (rnd() * TS | 0), 2, 2);
@@ -919,7 +955,7 @@ function update(dt) {
   for (const e of enemies) if (!e.dead && e.x === e.x && solidAt(e.x, e.y)) resolve(e); // un enemigo (o su cuerpo) incrustado en una pared se vuelve a sacar: si no, la zona nunca se limpia
   // puertas y escaleras
   for (const d of doors) { if (d.open) continue; let near = players.some(p => !p.dead && Math.hypot(p.x - d.x, p.y - d.y) < 22); if (!near) for (const e of enemies) if (!e.dead && e.state === 'hunt' && e.down <= 0 && Math.hypot(e.x - d.x, e.y - d.y) < 22) { near = true; break; } if (near) openDoor(d); }
-  if (car) { const o = car.open; car.want = players.some(p => !p.dead && Math.hypot(p.x - ((car.tx + 2) * TS + TS / 2), p.y - (car.ty * TS + TS / 2)) < 34) ? 1 : 0; car.open = clamp(o + (car.want ? 1 : -1) * dt * 4, 0, 1); if ((o === 0) !== (car.open === 0) || (o === 1) !== (car.open === 1)) sfx('swing'); }
+  if (car) { const o = car.open; car.want = players.some(p => !p.dead && Math.hypot(p.x - (car.gx * TS + TS / 2), p.y - (car.gy * TS + TS / 2)) < 34) ? 1 : 0; car.open = clamp(o + (car.want ? 1 : -1) * dt * 4, 0, 1); if ((o === 0) !== (car.open === 0) || (o === 1) !== (car.open === 1)) sfx('swing'); }
   { let hit = null; for (const p of players) { let nearS = false; for (const s of stairs) { const d = Math.hypot(p.x - s.x, p.y - s.y); if (d < 20) nearS = true; if (!hit && !p.stairLock && !p.dead && d < 11) hit = s; } if (!nearS) p.stairLock = false; } if (hit) useStairs(hit); }
   updFlow(); modUpdate(dt);
   for (const c of civs) updCiv(c, dt);
@@ -1047,8 +1083,10 @@ function drawFloorObjects(g) {
 }
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 // Volkswagen Up! blanco, vista cenital, mirando a la derecha. pass 0: carrocería; pass 1: techo (translúcido al abrir la puerta)
+/* aplica al lienzo la misma simetría que se usó para poner la calle (primero se intercambian ejes, después se espeja x, después y) */
+function xfTile(g, m, bw, bh) { if (m.fy) { g.translate(0, m.swap ? bw : bh); g.scale(1, -1); } if (m.fx) { g.translate(m.swap ? bh : bw, 0); g.scale(-1, 1); } if (m.swap) g.transform(0, 1, 1, 0, 0, 0); }
 function drawCar(g, c, pass) {
-  g.save(); g.translate(c.tx * TS, c.ty * TS);
+  g.save(); g.translate(c.tx * TS, c.ty * TS); if (c.xf) xfTile(g, c.xf, 96, 48);
   if (pass === 0) {
     g.fillStyle = 'rgba(0,0,0,.4)'; rrect(g, 4, 6, 90, 42, 11); g.fill();
     g.fillStyle = '#101014'; for (const [wx, wy] of [[15, -1], [15, 44], [68, -1], [68, 44]]) g.fillRect(wx, wy, 14, 5);
@@ -1196,7 +1234,8 @@ function renderSkins() {
 }
 
 /* ---------- controles configurables ---------- */
-const KEY_NAMES = { ShiftLeft: 'SHIFT IZQ', ShiftRight: 'SHIFT DER', Space: 'ESPACIO', Escape: 'ESC', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Mouse0: 'CLIC IZQ', Mouse1: 'CLIC MEDIO', Mouse2: 'CLIC DER', ControlLeft: 'CTRL IZQ', ControlRight: 'CTRL DER', AltLeft: 'ALT IZQ', AltRight: 'ALT DER', Tab: 'TAB', CapsLock: 'BLOQ MAYÚS', Enter: 'ENTER', Backspace: 'RETROCESO' };
+const KEY_NAMES = { ShiftLeft: 'SHIFT IZQ', ShiftRight: 'SHIFT DER', Space: 'ESPACIO', Escape: 'ESC', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Mouse0: 'CLIC IZQ', Mouse1: 'CLIC MEDIO', Mouse2: 'CLIC DER', ControlLeft: 'CTRL IZQ', ControlRight: 'CTRL DER', AltLeft: 'ALT IZQ', AltRight: 'ALT DER', Tab: 'TAB', CapsLock: 'BLOQ MAYÚS', Enter: 'ENTER', Backspace: 'RETROCESO', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', MetaLeft: 'WIN IZQ', MetaRight: 'WIN DER', ContextMenu: 'MENÚ', PrintScreen: 'IMP PANT', ScrollLock: 'BLOQ DESP', Pause: 'PAUSA', Insert: 'INSERT', Home: 'INICIO', End: 'FIN', PageUp: 'RE PÁG', PageDown: 'AV PÁG', Delete: 'SUPR', NumLock: 'BLOQ NUM' };
+addEventListener('resize', () => { const f = document.querySelector('#kb .kbf'); if (f) f.style.setProperty('--ku', kbUnit() + 'px'); });
 function keyName(c) { if (!c) return '—'; if (KEY_NAMES[c]) return KEY_NAMES[c]; if (c.startsWith('Key')) return c.slice(3); if (c.startsWith('Digit')) return c.slice(5); return c.replace(/^Numpad/, 'NUM ').toUpperCase(); }
 const modActive = a => !a.mod || modOn(a.mod);
 const actionsFor = c => ACTIONS.filter(a => modActive(a) && save.keys[a.id].includes(c));
@@ -1212,25 +1251,38 @@ function captureCode(code) {
   else { for (const a of ACTIONS) save.keys[a.id] = save.keys[a.id].map(c => c === code ? null : c); save.keys[id][slot] = code; }
   persist(); endCapture(); renderControls();
 }
-const K = (c, l, w) => [c, l || c.replace(/^(Key|Digit)/, ''), w || 1];
-const KB_ROWS = [
-  [K('Escape', 'ESC', 1.4), ...'1234567890'.split('').map(n => K('Digit' + n))],
-  [K('Tab', 'TAB', 1.6), ...'QWERTYUIOP'.split('').map(n => K('Key' + n))],
-  [K('CapsLock', 'MAYÚS', 1.9), ...'ASDFGHJKL'.split('').map(n => K('Key' + n))],
-  [K('ShiftLeft', 'SHIFT', 2.4), ...'ZXCVBNM'.split('').map(n => K('Key' + n)), K('ShiftRight', 'SHIFT', 2.4)],
-  [K('ControlLeft', 'CTRL', 1.5), K('AltLeft', 'ALT', 1.3), K('Space', 'ESPACIO', 5.5), K('ArrowLeft', '←'), K('ArrowUp', '↑'), K('ArrowDown', '↓'), K('ArrowRight', '→')],
-  [K('Mouse0', 'CLIC IZQ', 2.2), K('Mouse1', 'RUEDA', 2.2), K('Mouse2', 'CLIC DER', 2.2)],
-];
+/* teclado completo (100 %): [código, rótulo, x, y, ancho, alto] en unidades de tecla */
+const KB_FULL = (() => {
+  const L = [], add = (c, l, x, y, w, h) => L.push([c, l, x, y, w || 1, h || 1]);
+  const row = (y, x, list) => list.forEach(([c, l, w]) => { add(c, l, x, y, w); x += w || 1; });
+  add('Escape', 'ESC', 0, 0); [[2, 1], [6.5, 5], [11, 9]].forEach(([x, n]) => { for (let i = 0; i < 4; i++) add('F' + (n + i), 'F' + (n + i), x + i, 0); });
+  add('PrintScreen', 'IMP', 15.25, 0); add('ScrollLock', 'BLQ DESP', 16.25, 0); add('Pause', 'PAUSA', 17.25, 0);
+  const d = n => ['Digit' + n, n, 1];
+  row(1.25, 0, [['Backquote', '`', 1], ...'1234567890'.split('').map(d), ['Minus', '-', 1], ['Equal', '=', 1], ['Backspace', 'RETROC.', 2]]);
+  row(2.25, 0, [['Tab', 'TAB', 1.5], ...'QWERTYUIOP'.split('').map(n => ['Key' + n, n, 1]), ['BracketLeft', '[', 1], ['BracketRight', ']', 1], ['Backslash', '\\', 1.5]]);
+  row(3.25, 0, [['CapsLock', 'MAYÚS', 1.75], ...'ASDFGHJKL'.split('').map(n => ['Key' + n, n, 1]), ['Semicolon', ';', 1], ['Quote', "'", 1], ['Enter', 'ENTER', 2.25]]);
+  row(4.25, 0, [['ShiftLeft', 'SHIFT', 2.25], ...'ZXCVBNM'.split('').map(n => ['Key' + n, n, 1]), ['Comma', ',', 1], ['Period', '.', 1], ['Slash', '/', 1], ['ShiftRight', 'SHIFT', 2.75]]);
+  row(5.25, 0, [['ControlLeft', 'CTRL', 1.25], ['MetaLeft', 'WIN', 1.25], ['AltLeft', 'ALT', 1.25], ['Space', 'ESPACIO', 6.25], ['AltRight', 'ALT GR', 1.25], ['MetaRight', 'WIN', 1.25], ['ContextMenu', 'MENÚ', 1.25], ['ControlRight', 'CTRL', 1.25]]);
+  [['Insert', 'INS'], ['Home', 'INICIO'], ['PageUp', 'RE PÁG']].forEach(([c, l], i) => add(c, l, 15.25 + i, 1.25));
+  [['Delete', 'SUPR'], ['End', 'FIN'], ['PageDown', 'AV PÁG']].forEach(([c, l], i) => add(c, l, 15.25 + i, 2.25));
+  add('ArrowUp', '↑', 16.25, 4.25); [['ArrowLeft', '←'], ['ArrowDown', '↓'], ['ArrowRight', '→']].forEach(([c, l], i) => add(c, l, 15.25 + i, 5.25));
+  const nx = 18.5;
+  [['NumLock', 'BLQ NUM'], ['NumpadDivide', '/'], ['NumpadMultiply', '*'], ['NumpadSubtract', '-']].forEach(([c, l], i) => add(c, l, nx + i, 1.25));
+  [[7, 2.25], [4, 3.25], [1, 4.25]].forEach(([n, y]) => { for (let i = 0; i < 3; i++) add('Numpad' + (n + i), String(n + i), nx + i, y); });
+  add('NumpadAdd', '+', nx + 3, 2.25, 1, 2); add('NumpadEnter', 'ENTER', nx + 3, 4.25, 1, 2); add('Numpad0', '0', nx, 5.25, 2); add('NumpadDecimal', '.', nx + 2, 5.25);
+  add('Mouse0', 'CLIC IZQ', 7.7, 6.75, 2.2); add('Mouse1', 'RUEDA', 10, 6.75, 2.2); add('Mouse2', 'CLIC DER', 12.3, 6.75, 2.2);
+  return L;
+})();
+const KB_UNITS = 22.6;
+const kbUnit = () => Math.max(20, Math.min(46, Math.floor((Math.min(innerWidth, 1400) - 64) / KB_UNITS)));
 function renderControls() {
   const kb = $('kb'); kb.innerHTML = '';
-  KB_ROWS.forEach(row => {
-    const r = document.createElement('div'); r.className = 'kb-row';
-    row.forEach(([code, label, w]) => {
-      const k = document.createElement('div'), acts = actionsFor(code); k.className = 'key' + (acts.length ? ' bound' : ''); k.style.width = (46 * w + (w - 1) * 4) + 'px';
-      if (acts.length) { k.style.setProperty('--c', acts[0].color); k.title = acts.map(a => a.name).join(', '); }
-      k.innerHTML = `<span>${label}</span>` + (acts.length ? `<span class="ka">${acts.map(a => a.short).join('/')}</span>` : ''); r.appendChild(k);
-    });
-    kb.appendChild(r);
+  const f = document.createElement('div'); f.className = 'kbf'; f.style.setProperty('--ku', kbUnit() + 'px'); kb.appendChild(f);
+  KB_FULL.forEach(([code, label, x, y, w, h]) => {
+    const k = document.createElement('div'), acts = actionsFor(code); k.className = 'key' + (acts.length ? ' bound' : '');
+    k.style.cssText = `left:calc(var(--ku)*${x});top:calc(var(--ku)*${y});width:calc(var(--ku)*${w} - 4px);height:calc(var(--ku)*${h} - 4px)`;
+    if (acts.length) { k.style.setProperty('--c', acts[0].color); k.title = acts.map(a => a.name).join(', '); }
+    k.innerHTML = `<span>${label}</span>` + (acts.length ? `<span class="ka">${acts.map(a => a.short).join('/')}</span>` : ''); f.appendChild(k);
   });
   const t = $('bind-table'); t.innerHTML = '';
   ACTIONS.filter(modActive).forEach(a => {

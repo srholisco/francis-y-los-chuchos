@@ -250,3 +250,8 @@ input,select,textarea{-webkit-user-select:text;user-select:text}
 #msg{transform:translateX(-50%) scale(var(--hs,1));transform-origin:center top}
 #hud-coop{transform:translateX(-50%) scale(var(--hs,1))!important;transform-origin:center bottom!important}
 .hud-num input{width:64px;font:inherit;font-size:11px;background:#14081c;color:#f4f0e6;border:2px solid #19e3ff;padding:4px;text-align:right}
+
+/* teclado completo (100 %) en CONTROLES */
+.kbf{position:relative;width:calc(var(--ku,46px)*22.5);height:calc(var(--ku,46px)*7.9)}
+.kbf .key{position:absolute;min-width:0;padding:0;overflow:hidden;font-size:calc(var(--ku,46px)*.17);gap:calc(var(--ku,46px)*.06);box-sizing:border-box}
+.kbf .key .ka{font-size:calc(var(--ku,46px)*.13)}
