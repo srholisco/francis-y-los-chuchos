@@ -207,11 +207,15 @@ function modPickFish() { // siempre 3 de los 4 peces plantilla de TGPECES (Payas
   const idx = [0, 1, 2, 3].sort(() => Math.random() - .5).slice(0, 3);
   return idx.map((ai, k) => {
     const a = FISH_ARCH[ai], s = Object.assign({ sz: ai === 3 ? 2 : 3 }, a.s);
-    return { spec: { ai, s, name: a.n }, arch: a, name: a.n, cv: fishSprite(s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: rand(.8, 2), t: rand(0, 6), sayT: rand(4, 8), dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null };
+    return { spec: { ai, s, name: a.n }, arch: a, name: a.n, cv: fishSprite(s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: rand(.8, 2), t: rand(0, 6), sayT: rand(4, 8), dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null, st: 0, stT: 0, stCd: rand(10, 24) };
   });
 }
 
-function modFishFromSpec(sp, k) { const a = FISH_ARCH[sp.ai]; return { spec: sp, arch: a, name: sp.name, cv: fishSprite(sp.s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: 1, t: rand(0, 6), sayT: 6, dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null, say: null }; }
+function modFishFromSpec(sp, k) { const a = FISH_ARCH[sp.ai]; return { spec: sp, arch: a, name: sp.name, cv: fishSprite(sp.s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: 1, t: rand(0, 6), sayT: 6, dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null, say: null, st: 0, stT: 0, stCd: 0 }; }
+/* estados temporales de los peces (como en TGPECES): 1 = borrachín, 2 = enharinado; después vuelven a su nombre */
+const FISH_ST = [null, { n: 'Borrachín', col: '#7fd6c2', tint: 'rgba(127,214,194,.5)', on: ['Hip... ¿quién movió el mar?', 'Todo gira... jiji', 'Un vodka y me voy'] }, { n: 'Enharinado', col: '#d8f0ff', tint: 'rgba(255,255,255,.72)', on: ['¡Estoy enharinado!', 'Soy un rayo blanco', '¡Voy a mil!'] }];
+const fishNm = f => (FISH_ST[f.st] || f.arch).n;
+function fishTint(f) { if (!f.st) return f.cv; if (f.tc && f.tc.st === f.st && f.tc.src === f.cv) return f.tc.cv; const c = document.createElement('canvas'); c.width = f.cv.width; c.height = f.cv.height; const k = c.getContext('2d'); k.drawImage(f.cv, 0, 0); k.globalCompositeOperation = 'source-atop'; k.fillStyle = FISH_ST[f.st].tint; k.fillRect(0, 0, c.width, c.height); f.tc = { st: f.st, src: f.cv, cv: c }; return c; }
 /* ---------- estado y ciclo de vida ---------- */
 let MR = { fish: [], fx: [], partyCd: 0, cannonCd: 0, spellCd: 0, spellSel: 0, shield: 0, hud: '' };
 const MAG_SPELLS = [
@@ -324,10 +328,10 @@ function fishParty() {
 
 /* ---------- actualización ---------- */
 function nearestEnemyLOS(f, range) { let t = null, bd = range; for (const e of enemies) if (targetable(e)) { const d = Math.hypot(e.x - f.x, e.y - f.y); if (d < bd && los(f.x, f.y, e.x, e.y)) { bd = d; t = e; } } return t; }
-function fishMove(f, tx, ty, spd, dt) { const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy); if (d < 1.5) return; const st = Math.min(d, spd * dt); f.vx = dx / d * st / dt; f.vy = dy / d * st / dt; moveEnt(f, dx / d * st, dy / d * st); }
+function fishMove(f, tx, ty, spd, dt) { spd *= f.st === 2 ? 1.35 : f.st === 1 ? .85 : 1; const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy); if (d < 1.5) return; const st = Math.min(d, spd * dt); f.vx = dx / d * st / dt; f.vy = dy / d * st / dt; moveEnt(f, dx / d * st, dy / d * st); }
 function fishHit(f, tg, kind) {
   const a = Math.atan2(tg.y - f.y, tg.x - f.x);
-  if (kind === 'dash') { if (tg.down > 0 && !tg.t.boss) killEnemy(tg, a, 'exec'); else if (tg.t.boss) damageEnemy(tg, 2, a, 'melee'); else { tg.down = f.arch.wob ? 3 : 2.2; tg.state = 'hunt'; tg.hurt = .15; moveEnt(tg, Math.cos(a) * 8, Math.sin(a) * 8); pops.push({ x: tg.x, y: tg.y - 10, t: .8, txt: '¡NOQUEADO!', c: '#19e3ff' }); splat(tg.x, tg.y, a, 3); sfx('hit'); } shake = Math.max(shake, 3); }
+  if (kind === 'dash') { if (tg.down > 0 && !tg.t.boss) killEnemy(tg, a, 'exec'); else if (tg.t.boss) damageEnemy(tg, 2, a, 'melee'); else { tg.down = (f.arch.wob || f.st === 1) ? 3 : 2.2; tg.state = 'hunt'; tg.hurt = .15; moveEnt(tg, Math.cos(a) * 8, Math.sin(a) * 8); pops.push({ x: tg.x, y: tg.y - 10, t: .8, txt: '¡NOQUEADO!', c: '#19e3ff' }); splat(tg.x, tg.y, a, 3); sfx('hit'); } shake = Math.max(shake, 3); }
   else if (kind === 'zap') { MR.fx.push({ k: 'bolt', x: f.x, y: f.y, x2: tg.x, y2: tg.y, t: .18, T: .18 }); damageEnemy(tg, 1, a, 'zap'); sfx('zap'); }
 }
 function modUpdate(dt) {
@@ -344,14 +348,16 @@ function modUpdate(dt) {
   if (MR.greet > 0) { MR.greet -= dt; if (MR.greet <= 0) { const f = MR.fish[0]; f.say = { t: '¡Glub! ¡Vamos, jefa!', l: 2.2 }; } }
   if (cleared && !MR.said) { MR.said = true; const f = MR.fish[1 % MR.fish.length]; f.say = { t: '¡Ganamos! ¡Glub glub!', l: 3 }; }
   MR.fish.forEach((f, i) => {
-    f.t += dt; f.cd -= dt; if (f.say) { f.say.l -= dt; if (f.say.l <= 0) f.say = null; }
-    const A = f.arch, d0 = Math.hypot(player.x - f.x, player.y - f.y);
+    f.t += dt; f.cd -= dt * (f.st === 2 ? 1.5 : 1); if (f.say) { f.say.l -= dt; if (f.say.l <= 0) f.say = null; }
+    const A = f.arch, d0 = Math.hypot(player.x - f.x, player.y - f.y), wob = A.wob || f.st === 1, fast = A.fast || f.st === 2;
+    if (f.st) { f.stT -= dt; if (f.stT <= 0) { f.st = 0; f.stCd = rand(18, 34); f.say = { t: '¡Ya estoy bien!', l: 1.8 }; } }
+    else if ((f.stCd -= dt) <= 0) { f.st = Math.random() < .5 ? 1 : 2; f.stT = rand(10, 16); f.say = { t: FISH_ST[f.st].on[Math.random() * 3 | 0], l: 2.4 }; sfx('glub'); }
     if (d0 > 190) { for (let k = 0; k < 12; k++) { const a = rand(0, 6.28), x = player.x + Math.cos(a) * 24, y = player.y + Math.sin(a) * 24; if (freeSpot(x, y, f.r)) { f.x = x; f.y = y; break; } } }
     f.sayT -= dt; if (f.sayT <= 0 && !f.say) { f.sayT = rand(9, 16); f.say = { t: A.say[Math.random() * A.say.length | 0], l: 2.4 }; sfx('glub'); }
-    let tg = f.force && targetable(f.force) ? f.force : (f.force = null, nearestEnemyLOS(f, A.beh === 'jet' ? 220 : A.beh === 'dash' ? 170 : A.beh === 'pulse' ? 80 : A.fast ? 95 : 125));
-    const orbit = () => { const a = f.t * .9 + f.slot * 2.094; fishMove(f, player.x + Math.cos(a) * 30, player.y + Math.sin(a) * 30, 95, dt); };
+    let tg = f.force && targetable(f.force) ? f.force : (f.force = null, nearestEnemyLOS(f, A.beh === 'jet' ? 220 : A.beh === 'dash' ? 170 : A.beh === 'pulse' ? 80 : fast ? 95 : 125));
+    const orbit = () => { const a = f.t * .9 + f.slot * 2.094; fishMove(f, player.x + Math.cos(a) * 30 + (f.st === 1 ? Math.sin(f.t * 5) * 14 : 0), player.y + Math.sin(a) * 30 + (f.st === 1 ? Math.cos(f.t * 4) * 14 : 0), 95, dt); };
     if (f.dashT > 0) {
-      f.dashT -= dt; if (!tg) { f.dashT = 0; } else { fishMove(f, tg.x + (A.wob ? Math.sin(f.t * 14) * 14 : 0), tg.y + (A.wob ? Math.cos(f.t * 11) * 14 : 0), 300, dt); if (Math.hypot(tg.x - f.x, tg.y - f.y) < tg.r + 8) { fishHit(f, tg, 'dash'); f.dashT = 0; f.cd = f.force ? 1 : 3.2; f.force = null; } }
+      f.dashT -= dt; if (!tg) { f.dashT = 0; } else { fishMove(f, tg.x + (wob ? Math.sin(f.t * 14) * 14 : 0), tg.y + (wob ? Math.cos(f.t * 11) * 14 : 0), 300, dt); if (Math.hypot(tg.x - f.x, tg.y - f.y) < tg.r + 8) { fishHit(f, tg, 'dash'); f.dashT = 0; f.cd = f.force ? 1 : 3.2; f.force = null; } }
       if (f.dashT <= 0 && f.cd < 1) f.cd = 2.5;
     } else if (A.beh === 'dash') {
       if (tg && f.cd <= 0) { f.dashT = .55; f.say = { t: A.hit[0], l: 1 }; sfx('bubble'); } else orbit();
@@ -363,7 +369,7 @@ function modUpdate(dt) {
         for (const b of bullets) if (b.owner === 'e' && Math.hypot(b.x - f.x, b.y - f.y) < 66) b.life = 0; f.cd = f.force ? 1.5 : 6.5; f.force = null; } }
       else if (tg && f.cd <= 0) { f.chg = .7; } else orbit();
     } else if (A.beh === 'zap') {
-      if (tg) { const dd = Math.hypot(tg.x - f.x, tg.y - f.y); if (dd > 60) fishMove(f, tg.x, tg.y, A.fast ? 230 : 170, dt); else orbit(); if (f.cd <= 0 && dd < (A.fast ? 100 : 130)) { fishHit(f, tg, 'zap'); f.cd = f.force ? .5 : A.fast ? 1.3 : 2; f.force = null; if (Math.random() < .3) f.say = { t: A.hit[Math.random() * A.hit.length | 0], l: 1 }; } } else orbit();
+      if (tg) { const dd = Math.hypot(tg.x - f.x, tg.y - f.y); if (dd > 60) fishMove(f, tg.x, tg.y, fast ? 230 : 170, dt); else orbit(); if (f.cd <= 0 && dd < (fast ? 100 : 130)) { fishHit(f, tg, 'zap'); f.cd = f.force ? .5 : fast ? 1.3 : 2; f.force = null; if (Math.random() < .3) f.say = { t: A.hit[Math.random() * A.hit.length | 0], l: 1 }; } } else orbit();
     }
   });
 }
@@ -419,9 +425,11 @@ function modDrawFishes(g) {
     const infl = f.chg > 0 ? 1 + (1 - f.chg / .7) * .6 : 1;
     g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(px, py + 9, 7, 3, 0, 0, 7); g.fill();
     g.fillStyle = 'rgba(140,220,255,.28)'; g.strokeStyle = 'rgba(210,245,255,.8)'; g.lineWidth = 1; g.beginPath(); g.arc(px, py, 10.5 * infl, 0, 7); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(px - 5, py - 7, 3, 1.4);
-    g.save(); g.translate(px, py); if (party) g.rotate(Math.sin(t * 14 + f.slot) * .5); g.scale(face * .95 * infl, .95 * infl); const c = f.cv; g.drawImage(c, -c.width / 2, -c.height / 2); g.restore();
+    g.save(); g.translate(px, py); if (party) g.rotate(Math.sin(t * 14 + f.slot) * .5); else if (f.st === 1) g.rotate(Math.sin(t * 5 + f.slot) * .35); g.scale(face * .95 * infl, .95 * infl); const c = fishTint(f); g.drawImage(c, -c.width / 2, -c.height / 2); g.restore();
+    if (f.st === 2 && Math.random() < .25) modPuff(f.x + rand(-6, 6), f.y + rand(-6, 6), '#ffffff', 2);
+    if (f.st === 1) { g.fillStyle = 'rgba(190,245,230,.85)'; for (let i = 0; i < 3; i++) { const q = (t * .9 + i / 3 + f.slot * .2) % 1; g.beginPath(); g.arc(px + Math.sin(q * 9 + i) * 5 + 3, py - 9 - q * 12, 1.5 - q * .6, 0, 7); g.fill(); } }
     if (f.sleepT > 0) { g.fillStyle = '#cfe8ff'; g.fillText('z', px + 8, py - 10); }
-    g.fillStyle = '#000'; g.fillText(A.n.toUpperCase(), px + 1, py + 19); g.fillStyle = A.col; g.fillText(A.n.toUpperCase(), px, py + 18);
+    const S = FISH_ST[f.st] || A; g.fillStyle = '#000'; g.fillText(S.n.toUpperCase(), px + 1, py + 19); g.fillStyle = S.col; g.fillText(S.n.toUpperCase(), px, py + 18);
     if (f.say) { g.font = '8px "Press Start 2P", monospace'; g.fillStyle = '#000'; g.fillText(f.say.t, px + 1, py - 15); g.fillStyle = A.col; g.fillText(f.say.t, px, py - 16); g.font = '6px "Press Start 2P", monospace'; }
   });
   g.font = '8px "Press Start 2P", monospace';
@@ -442,7 +450,7 @@ function modDrawFront(g) {
 function modHud() {
   const parts = [];
   if (modOn('magia')) { const sp = MAG_SPELLS[MR.spellSel], m = Math.max(0, Math.min(100, player.mana || 0)); parts.push(`<div class="mh" style="--c:#c08bff"><b>MANÁ</b><span class="bar"><i style="width:${m}%"></i></span><span>${bindLabel('spellnext')}: <em>${sp.n}</em> (${sp.cost}) · ${bindLabel('spell')} lanzar${MR.shield > 0 ? ' · ESCUDO ' + MR.shield.toFixed(0) + 's' : ''}</span></div>`); }
-  if (modOn('peces') && MR.fish.length) parts.push(`<div class="mh" style="--c:#4de3ff"><b>PECES</b><span>${MR.fish.map(f => `<em style="color:${f.arch.col}">${f.name}</em>`).join(' · ')}</span><span>${bindLabel('fishcall')} atacar · ${bindLabel('fishparty')} fiesta ${MR.partyCd > 0 ? MR.partyCd.toFixed(0) + 's' : 'LISTA'}</span></div>`);
+  if (modOn('peces') && MR.fish.length) parts.push(`<div class="mh" style="--c:#4de3ff"><b>PECES</b><span>${MR.fish.map(f => `<em style="color:${(FISH_ST[f.st] || f.arch).col}">${fishNm(f)}</em>`).join(' · ')}</span><span>${bindLabel('fishcall')} atacar · ${bindLabel('fishparty')} fiesta ${MR.partyCd > 0 ? MR.partyCd.toFixed(0) + 's' : 'LISTA'}</span></div>`);
   if (modOn('piratas')) parts.push(`<div class="mh" style="--c:#ff8a3c"><b>CAÑÓN</b><span>${bindLabel('cannon')}: ${MR.cannonCd > 0 ? MR.cannonCd.toFixed(1) + 's' : '<em>LISTO</em>'}</span></div>`);
   const h = parts.join(''); if (h !== MR.hud) { MR.hud = h; document.getElementById('hud-mod').innerHTML = h; }
 }

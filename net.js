@@ -206,7 +206,7 @@ function netBuildSnap() {
   s.PO = pops.map(p => [r(p.x), r(p.y), r(p.t), p.txt, p.c]);
   s.CO = car ? r(car.open) : 0; s.L = allEnemies().filter(e => (!e.dead && !e.beaten) || e.reviveT > 0).length;
   s.M = { sp: MR.spellSel, sc: r(MR.spellCd), cc: r(MR.cannonCd), pc: r(MR.partyCd), sh: r(MR.shield), pt: r(MR.partyT || 0),
-    f: MR.fish.map(f => [r(f.x), r(f.y), r(f.vx || 0), r(f.dashT || 0), r(f.chg || 0), r(f.sleepT || 0), f.say ? f.say.t : '', f.say ? f.say.l : 0]),
+    f: MR.fish.map(f => [r(f.x), r(f.y), r(f.vx || 0), r(f.dashT || 0), r(f.chg || 0), r(f.sleepT || 0), f.say ? f.say.t : '', f.say ? f.say.l : 0, f.st || 0]),
     fx: MR.fx.map(x => Object.assign({}, x, { t: r(x.t) })) };
   if (NET.snapN % 24 === 1) s.FS = MR.fish.map(f => f.spec);
   return s;
@@ -285,7 +285,7 @@ function netApplySnap(s) {
   if (car) car.open = s.CO;
   const M = s.M; MR.spellSel = M.sp; MR.spellCd = M.sc; MR.cannonCd = M.cc; MR.partyCd = M.pc; MR.shield = M.sh; MR.partyT = M.pt; MR.fx = M.fx;
   if (s.FS && s.FS.length && (MR.fish.length !== s.FS.length || MR.fish.some((f, i) => JSON.stringify(f.spec) !== JSON.stringify(s.FS[i])))) MR.fish = s.FS.map((sp, i) => modFishFromSpec(sp, i));
-  M.f.forEach((a, i) => { const f = MR.fish[i]; if (!f) return; if (f.tx === undefined) { f.x = a[0]; f.y = a[1]; } netTarget(f, a[0], a[1]); f.vx = a[2]; f.dashT = a[3]; f.chg = a[4]; f.sleepT = a[5]; f.say = a[6] ? { t: a[6], l: a[7] } : null; });
+  M.f.forEach((a, i) => { const f = MR.fish[i]; if (!f) return; if (f.tx === undefined) { f.x = a[0]; f.y = a[1]; } netTarget(f, a[0], a[1]); f.vx = a[2]; f.dashT = a[3]; f.chg = a[4]; f.sleepT = a[5]; f.say = a[6] ? { t: a[6], l: a[7] } : null; f.st = a[8] || 0; });
   if (s.st === 'dead' && state === 'play') netGuestEvent(['dead']);
 }
 // con 3 o más jugadores: 50% más de enemigos (copias de los existentes, sin jefes)
