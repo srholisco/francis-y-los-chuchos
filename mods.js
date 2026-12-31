@@ -203,12 +203,11 @@ const FISH_ARCH = [
 ];
 const FISH_NAMES = ['Burbuja', 'Chispa', 'Sushi', 'Fideo', 'Pochoclo', 'Anchoa', 'Glub', 'Mojarra', 'Pejerrey', 'Bagre', 'Cumbia', 'Tonina', 'Milanesa', 'Sardina', 'Mate', 'Dorado'];
 const FISH_PAL = [['#ff6f91', '#ffd1dc', '#c4366a'], ['#a06bff', '#ffe14d', '#5a2eb8'], ['#4cd964', '#fff', '#1f8f37'], ['#ff5d4d', '#ffd35a', '#9c2217']];
-function modPickFish() {
-  const idx = FISH_ARCH.map((_, i) => i).sort(() => Math.random() - .5).slice(0, 3), names = FISH_NAMES.slice().sort(() => Math.random() - .5);
+function modPickFish() { // siempre 3 de los 4 peces plantilla de TGPECES (Payaso, Azulito, Globo, Neón), con su nombre y sus colores
+  const idx = [0, 1, 2, 3].sort(() => Math.random() - .5).slice(0, 3);
   return idx.map((ai, k) => {
-    const a = FISH_ARCH[ai], s = Object.assign({ sz: 3 }, a.s);
-    if (Math.random() < .35) { const p = FISH_PAL[Math.random() * FISH_PAL.length | 0]; s.b = p[0]; s.f = p[1]; s.p = p[2]; }
-    return { spec: { ai, s, name: names[k] }, arch: a, name: names[k], cv: fishSprite(s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: rand(.8, 2), t: rand(0, 6), sayT: rand(4, 8), dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null };
+    const a = FISH_ARCH[ai], s = Object.assign({ sz: ai === 3 ? 2 : 3 }, a.s);
+    return { spec: { ai, s, name: a.n }, arch: a, name: a.n, cv: fishSprite(s), x: 0, y: 0, vx: 0, vy: 0, r: 5, cd: rand(.8, 2), t: rand(0, 6), sayT: rand(4, 8), dashT: 0, chg: 0, sleepT: 0, ang: 0, slot: k, tgt: null, force: null };
   });
 }
 
